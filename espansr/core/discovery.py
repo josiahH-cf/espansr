@@ -157,6 +157,10 @@ PROMPT_SECTIONS: Tuple[HelpSection, ...] = (
                 ":one-shot",
                 "plan, build, verify, review, document, and deliver a request in one pass",
             ),
+            (
+                ":agent-orchestrator",
+                "index specs, coordinate parallel workers, and batch verified releases",
+            ),
             (":continue", "resume work in flight and keep going to done or a real gate"),
             (":unblock", "clarify blockers in the console and finish authorized remaining work"),
             (":verify", "verify, repair, and align affected docs"),

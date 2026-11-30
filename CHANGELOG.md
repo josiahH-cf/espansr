@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `:agent-orchestrator` indexes a spec suite, keeps ready workers moving in
+  isolated worktrees, verifies coherent releases, and updates project context
+  through the configured tools.
+
 - `:cb-sync` turns approved internal meeting notes into reviewed tracker updates
   and the next agenda, with a paste-ready fallback when Sheets is read-only.
 

@@ -24,10 +24,11 @@ COMMAND_GROUPS = (
     CommandGroup(
         "keep-moving",
         "Keep work moving",
-        "Do a request end to end, resume unfinished work, resolve blockers, apply feedback, or "
-        "answer recommendations.",
+        "Do a request end to end, coordinate workers, resume unfinished work, resolve blockers, "
+        "apply feedback, or answer recommendations.",
         (
             "one_shot",
+            "agent-orchestration",
             "continue",
             "unblock",
             "context-reset",
@@ -231,6 +232,10 @@ _CUES = {
     "one_shot": (
         "One shot",
         "You want a request planned, built, verified, reviewed, and delivered without questions.",
+    ),
+    "agent-orchestration": (
+        "Coordinate workers",
+        "Index the work, keep ready workers moving, and integrate at verified checkpoints.",
     ),
     "continue": (
         "Resume work",
