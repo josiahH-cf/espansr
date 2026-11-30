@@ -32,7 +32,7 @@ quick help (`espansr.core.discovery`), so the surfaces cannot drift; run
 
 <!-- BEGIN generated note list: run `python scripts/sync_discovery.py --apply` after changing templates -->
 - Agent feature prompts: `:project-init-llm`, `:feature`, `:clarify-features`, `:cb-transcript-feature`
-- Project and maintenance prompts: `:goal`, `:clarity`, `:troubleshoot`, `:fix-this`, `:bring-back-feature`, `:one-shot`, `:continue`, `:unblock`, `:verify`, `:oa-stability-check`, `:core-behaviors`, `:adversary-review`, `:litmus`, `:canary-runner`, `:feedback`, `:docs-qa`, `:work-merge`, `:repo-reconcile`, `:prune`, `:dedupe`, `:test-speed`, `:friction`, `:journey`, `:user-journey`
+- Project and maintenance prompts: `:goal`, `:clarity`, `:troubleshoot`, `:fix-this`, `:bring-back-feature`, `:one-shot`, `:agent-orchestrator`, `:continue`, `:unblock`, `:verify`, `:oa-stability-check`, `:core-behaviors`, `:adversary-review`, `:litmus`, `:canary-runner`, `:feedback`, `:docs-qa`, `:work-merge`, `:repo-reconcile`, `:prune`, `:dedupe`, `:test-speed`, `:friction`, `:journey`, `:user-journey`
 - Personal program prompts: `:dot-morning`, `:dot-night`, `:finance-review`, `:project-personal-growth`, `:project-systems`, `:project-decision-helper`
 - Git helpers: `:git-yolo-sh`, `:git-rebase-sh`, `:git-branch-sh`, `:git-yolo-ps`, `:git-rebase-ps`, `:git-branch-ps`
 - Explanation, research, and analysis prompts: `:q&a`, `:explain`, `:show-me`, `:annotate`, `:tldr`, `:riff`, `:visual`, `:sample`, `:reality-max`, `:reality-min`, `:gaps`, `:meta`, `:right-tool`, `:stabilize`, `:context`, `:template-builder`, `:reverse-engineer`, `:sanitize`, `:research`, `:article-dive`, `:audit`, `:html-help-doc`, `:playbook`, `:ui-ux-audit`, `:cb-agenda`, `:cb-sync`
@@ -331,6 +331,13 @@ deploy step; elsewhere the finished result itself is the deliverable. Project
 instructions and permissions take precedence, it never force-pushes, bypasses
 protections, or merges failing checks, and it reports blockers instead of
 asking or guessing.
+
+Use `:agent-orchestrator` for a request that spans multiple specs or sessions.
+Add the request, its authorized stage, and any exact parent or worker settings
+below the footer. It indexes current specs, keeps ready workers moving in
+isolated worktrees, and groups verified changes for release. Model, effort,
+and speed are selected independently. The parent updates the existing project
+and work-tracking records so a fresh session can resume from current evidence.
 
 Use `:goal` to interpret the current context or optional notes into one tightly
 bounded, measurable or verifiable goal. It restates the interpreted goal, runs a
