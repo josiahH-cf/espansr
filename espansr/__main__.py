@@ -228,8 +228,9 @@ def cmd_setup(args) -> int:
     """
     from espansr.core.templates import (
         TemplateManager,
+        preserved_starters,
         private_template_triggers,
-        starter_kept_private,
+        starter_trigger_is_kept,
     )
     from espansr.integrations.validate import validate_template
 
@@ -257,18 +258,24 @@ def cmd_setup(args) -> int:
     existing = 0
     if not dry_run:
         templates_dir.mkdir(parents=True, exist_ok=True)
-    # A private template owns its trigger in any folder; never seed a public twin.
-    private_triggers = private_template_triggers(templates_dir)
+    # Existing private or preserved trigger owners must not get a bundled twin.
+    try:
+        preserved = preserved_starters(templates_dir)
+    except ValueError as exc:
+        print(fail(str(exc)))
+        return 1
+    kept_triggers = set(private_template_triggers(templates_dir))
+    kept_triggers.update(trigger for trigger in preserved.values() if trigger)
     for src in bundled_templates:
         dest = templates_dir / src.name
         if dest.exists():
             existing += 1
             if verbose or dry_run:
                 print(f"  {src.name}: skipped (already exists)")
-        elif starter_kept_private(src, private_triggers):
+        elif starter_trigger_is_kept(src, kept_triggers):
             existing += 1
             if verbose or dry_run:
-                print(f"  {src.name}: skipped (its trigger belongs to your local-only template)")
+                print(f"  {src.name}: skipped (its trigger belongs to a protected live template)")
         else:
             if dry_run:
                 if verbose:
@@ -458,6 +465,8 @@ def _print_bundled_report(report, verbose: bool = False) -> None:
         else:
             print(f"  {entry.filename}: {line}")
 
+    if report.preserved:
+        print(f"Bundled starters selected for preservation: {len(report.preserved)}")
     if report.unbundled:
         print("Your own templates (not bundled), preserved:")
         for path in report.unbundled:
@@ -1484,10 +1493,44 @@ def cmd_refresh(args) -> int:
     installer. Shows a small ``ok`` notification on success and opens the
     install folder when the reinstall fails.
     """
-    target = _resolve_install_target()
-    if target is None:
+    revision = getattr(args, "from_checkout", None)
+    if revision is None:
+        target = _resolve_install_target()
+        return run_installer(*target) if target else 1
+
+    from espansr.core.install_meta import infer_repo_dir, installer_for_platform, load_install_meta
+
+    repo = infer_repo_dir()
+    if repo is None or not re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", revision):
+        print(fail("--from-checkout requires a source checkout and a full Git commit ID."))
         return 1
-    return run_installer(*target)
+    root = _git_in(repo, "rev-parse", "--show-toplevel")
+    head = _git_in(repo, "rev-parse", "HEAD")
+    status = _git_in(repo, "status", "--porcelain", "--untracked-files=all")
+    if (
+        root.returncode
+        or Path(root.stdout.strip()).resolve() != repo.resolve()
+        or head.returncode
+        or head.stdout.strip() != revision
+        or status.returncode
+        or status.stdout.strip()
+    ):
+        print(fail("Reinstall requires a clean source checkout at the requested commit."))
+        return 1
+
+    platform = get_platform()
+    installer = installer_for_platform(platform)
+    if run_installer(repo, installer, platform) != 0:
+        return 1
+    meta = load_install_meta()
+    if (
+        meta is None
+        or Path(meta.repo_dir).resolve() != repo.resolve()
+        or meta.installer != installer
+    ):
+        print(fail("Reinstall did not record the requested source checkout."))
+        return 1
+    return 0
 
 
 def _git_in(repo_dir: Path, *args: str, timeout: int = 120) -> subprocess.CompletedProcess:
@@ -2444,9 +2487,14 @@ def _build_parser() -> argparse.ArgumentParser:
         "wsl-install-espanso",
         help="WSL helper: install/start Espanso on Windows via PowerShell",
     )
-    subparsers.add_parser(
+    refresh_parser = subparsers.add_parser(
         "refresh",
         help="Reinstall espansr in place by rerunning the OS-appropriate installer",
+    )
+    refresh_parser.add_argument(
+        "--from-checkout",
+        metavar="COMMIT",
+        help="reinstall from the clean source checkout at this full Git commit ID",
     )
     sync_parser = subparsers.add_parser(
         "sync",

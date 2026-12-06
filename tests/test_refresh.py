@@ -1,8 +1,11 @@
 """Tests for `espansr refresh` and install-metadata recording."""
 
 import json
+import subprocess
 from pathlib import Path
 from unittest.mock import patch
+
+import pytest
 
 import espansr.__main__ as cli
 from espansr.core import install_meta
@@ -183,3 +186,40 @@ def test_refresh_command_is_registered():
     parser = cli._build_parser()
     args = parser.parse_args(["refresh"])
     assert args.command == "refresh"
+
+
+@pytest.mark.parametrize("problem", [None, "dirty", "wrong-revision", "wrong-root", "unrecorded"])
+def test_explicit_refresh_requires_clean_exact_checkout_and_records_it(
+    tmp_path, monkeypatch, problem
+):
+    repo = tmp_path / "source"
+    repo.mkdir()
+    revision = "a" * 40
+    git_outputs = {
+        ("rev-parse", "--show-toplevel"): str(tmp_path if problem == "wrong-root" else repo),
+        ("rev-parse", "HEAD"): "b" * 40 if problem == "wrong-revision" else revision,
+        ("status", "--porcelain", "--untracked-files=all"): (
+            "?? unrelated" if problem == "dirty" else ""
+        ),
+    }
+    monkeypatch.setattr(install_meta, "infer_repo_dir", lambda: repo)
+    monkeypatch.setattr(
+        cli, "_git_in", lambda cwd, *args: subprocess.CompletedProcess(args, 0, git_outputs[args])
+    )
+    monkeypatch.setattr(cli, "get_platform", lambda: "windows")
+    monkeypatch.setattr(
+        install_meta,
+        "load_install_meta",
+        lambda: install_meta.InstallMeta(
+            platform="windows",
+            repo_dir=str(tmp_path if problem == "unrecorded" else repo),
+            installer="install.ps1",
+        ),
+    )
+    with patch.object(cli, "run_installer", return_value=0) as run:
+        args = cli._build_parser().parse_args(["refresh", "--from-checkout", revision])
+        assert cli.cmd_refresh(args) == (problem is not None)
+    if problem in (None, "unrecorded"):
+        run.assert_called_once_with(repo, "install.ps1", "windows")
+    else:
+        run.assert_not_called()
