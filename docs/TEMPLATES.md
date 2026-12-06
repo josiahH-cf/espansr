@@ -96,9 +96,15 @@ expand (see [Retired triggers](#retired-triggers)).
 Use `:explain` as the single command for current-context distillation,
 source-grounded summarization, and plain-English explanation. It produces a
 faithful one-page result of three paragraphs, bullets, and an occasional inline
-visual, follows optional focus and voicing direction, and stays read-only. Use
-`:reality-max` to explain what the thing in context would create in reality if
-built to specification. It adapts its format to the thing, separates multiple
+visual for ordinary inputs, follows optional focus and voicing direction, and
+stays read-only. A spec pack triggers an implementation preview of what a person
+would do, see, and receive, including important branches and grounded or labeled
+illustrative examples. A small coherent pack gets one end-to-end walkthrough.
+Large or disparate packs get headings for independent specs, with the shared
+journey kept in sequence when they work together.
+
+Use `:reality-max` to explain what the thing in context would create in reality
+if built to specification. It adapts its format to the thing, separates multiple
 specifications with descriptive headings, and uses grounded, clearly hypothetical
 examples where helpful. It distinguishes projected results from verified work,
 without mandatory report headings or a fixed output contract. Use
@@ -113,9 +119,10 @@ understand and present it well. It is audience-aware and reaches for meaningful
 emoji, visual hierarchy, tables, charts, analogies, examples, and walkthroughs,
 expanding the presentation to fit the material with no imposed length limit, and
 it shows the result inline in the console or chat by default (HTML or another
-export only on explicit request). It differs from `:explain`, a faithful
-one-page distillation, and from `:reality-min`, a tightly bounded
-one-or-two-sentence account: `:show-me` scales presentation to the material
+export only on explicit request). It differs from `:explain`, which distills
+ordinary material to one page and walks through spec packs in practice, and from
+`:reality-min`, a tightly bounded one-or-two-sentence account: `:show-me` scales
+presentation to the material
 instead of compressing to a fixed size, and it never triggers project cleanup,
 approval gates, or task execution merely to explain something.
 

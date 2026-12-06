@@ -1154,7 +1154,7 @@ def test_bundled_unblock_template_contract():
 
 
 def test_bundled_explain_template_contract():
-    """The unified :explain prompt is a standalone faithful one-page explainer."""
+    """Explain has a default one-page contract and a separate spec preview."""
     repo_root = Path(__file__).resolve().parents[1]
     data = json.loads(
         (repo_root / "templates" / "explain_context_comprehensively.json").read_text(
@@ -1210,6 +1210,29 @@ def test_bundled_explain_template_contract():
     ]:
         assert phrase in content, phrase
     assert "instructions loosely" not in content
+
+    preview = content.split("## Implementation Preview for Spec Packs", 1)[1].split(
+        "## 2. Explain the Material on Its Own Terms", 1
+    )[0]
+    for phrase in (
+        "Automatically switch to this mode when the selected material is a spec pack",
+        "ordinary source, topic, or question, uses the default explanation",
+        "what a person does, sees, and receives from entry to final result",
+        "all important alternate paths, conditions, errors, permissions, and limits",
+        "For a small coherent pack, tell one end-to-end walkthrough",
+        "Give each independent specification a descriptive heading",
+        "even when they are part of one workflow",
+        "order those headed sections along one end-to-end journey",
+        "For unrelated specifications, give each its own headed walkthrough",
+        "Preserve each specification's meaning and requirements",
+        "show meaningful interactions where the pack establishes them",
+        "Prefer concrete examples supplied by the source or grounded in verified artifacts",
+        "include at least one realistic sample input, screen, message, or resulting artifact",
+        'Label it "Illustrative example"',
+        "distinct from projected behavior and illustrative sample details",
+        "heading restrictions do not apply in this mode",
+    ):
+        assert phrase in preview, phrase
 
     # Standalone and read-only: does not route to or depend on retired or sibling prompts.
     for other in (":distill", ":summarize", ":reality", ":visual", ":research"):
