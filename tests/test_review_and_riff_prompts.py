@@ -1,4 +1,4 @@
-"""Contracts and product discovery for the six review and reconciliation notes.
+"""Contracts and product discovery for review and reconciliation notes.
 
 These checks qualify reusable instructions and exact rendered prompt delivery;
 they do not claim a receiving assistant ran a review or changed another system.
@@ -32,6 +32,7 @@ NOTES = (
     ("dot_morning", ":dot-morning", "dot-morning-review", {"personal-programs"}),
     ("dot_night", ":dot-night", "dot-night-review", {"personal-programs"}),
     ("riff", ":riff", "idea-riff", {"clarify-specs"}),
+    ("falsify", ":falsify", "skeptical-debate", {"research-challenge"}),
 )
 
 
@@ -80,6 +81,36 @@ def test_complete_prompt_reaches_all_discovery_surfaces(
 def assert_instructions(stem, *phrases):
     content = load(stem)["content"]
     assert [phrase for phrase in phrases if phrase not in content] == []
+
+
+def test_falsify_scopes_pushback_to_the_case_and_preserves_sound_arguments():
+    assert_instructions(
+        "falsify",
+        "Stay within the requested scope",
+        "Let the user change the role, scope, or context",
+        "strongest fair version",
+        "established facts as the baseline",
+        "Always give the strongest relevant pushback",
+        "hypothetical counterexamples or tests",
+        "Do not invent facts, sources, beliefs, motives, or conclusions",
+        "For a sound argument, acknowledge that it survives and test its boundary",
+        "where the case breaks, if anywhere, and what still holds",
+        "End with one question or test",
+        "Do not revise the argument, recommend a decision, implement a fix, or take action",
+    )
+
+
+def test_falsify_requires_opt_in_for_a_neutral_independent_handoff():
+    assert_instructions(
+        "falsify",
+        "fresh independent session only on explicit request",
+        "the scoped question and the minimum neutral facts",
+        "Leave out the prior verdict and framing by default",
+        "without carrying over the conversation",
+        "give the user the neutral brief to paste",
+        "say the independent session did not run",
+        "Bring back the independent response separately",
+    )
 
 
 def test_annotation_covers_any_material_and_revises_with_advice():

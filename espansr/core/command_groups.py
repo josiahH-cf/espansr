@@ -75,6 +75,7 @@ COMMAND_GROUPS = (
         (
             "research-report",
             "article-dive",
+            "skeptical-debate",
             "q_and_a",
             "tool-selection",
             "architecture-stabilization",
@@ -217,6 +218,10 @@ _CUES = {
     "dot-night-review": (
         "Prepare tomorrow",
         "Tomorrow needs preparation and appropriate task rescheduling through existing Dot owners.",
+    ),
+    "skeptical-debate": (
+        "Stress-test a claim",
+        "Debate one idea, decision, argument, plan, or research claim and see what holds up.",
     ),
     "idea-riff": (
         "Riff an idea",

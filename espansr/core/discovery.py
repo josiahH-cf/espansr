@@ -293,6 +293,7 @@ PROMPT_SECTIONS: Tuple[HelpSection, ...] = (
                 "one or two sentences and up to ten bullets on exactly what was done",
             ),
             (":gaps", "critical review modes for gaps and principles"),
+            (":falsify", "pressure-test one claim with a skeptical debate partner"),
             (":meta", "context-safe meta-prompt generator"),
             (
                 ":right-tool",
