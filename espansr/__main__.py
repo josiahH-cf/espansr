@@ -264,8 +264,8 @@ def cmd_setup(args) -> int:
     except ValueError as exc:
         print(fail(str(exc)))
         return 1
-    kept_triggers = set(private_template_triggers(templates_dir))
-    kept_triggers.update(trigger for trigger in preserved.values() if trigger)
+    private_triggers = set(private_template_triggers(templates_dir))
+    kept_triggers = private_triggers | {trigger for trigger in preserved.values() if trigger}
     for src in bundled_templates:
         dest = templates_dir / src.name
         if dest.exists():
@@ -275,7 +275,12 @@ def cmd_setup(args) -> int:
         elif starter_trigger_is_kept(src, kept_triggers):
             existing += 1
             if verbose or dry_run:
-                print(f"  {src.name}: skipped (its trigger belongs to a protected live template)")
+                owner = (
+                    "your local-only template"
+                    if starter_trigger_is_kept(src, private_triggers)
+                    else "a preserved live template"
+                )
+                print(f"  {src.name}: skipped (its trigger belongs to {owner})")
         else:
             if dry_run:
                 if verbose:
