@@ -37,6 +37,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- `:explain` automatically previews the experience a spec pack would create,
+  including important branches and grounded or labeled illustrative examples.
+  It keeps the one-page format for ordinary inputs.
+
 - `:annotate` leads reviews of Project and portfolio direction with lasting
   outcomes and observable evidence. Each Project gets separate tables for end
   states, missing context and suggested actions.
