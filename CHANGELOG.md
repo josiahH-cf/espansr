@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `:falsify` adds scoped skeptical debate for ideas, decisions, arguments, plans,
+  and research, with a neutral fresh-session handoff on explicit request.
+
 - `:failure-replay` tests an operational failure and a candidate correction
   against frozen local evidence with mocked effects.
 
