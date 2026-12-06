@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `:failure-replay` tests an operational failure and a candidate correction
+  against frozen local evidence with mocked effects.
+
 - `:agent-orchestrator` indexes a spec suite, keeps ready workers moving in
   isolated worktrees, verifies coherent releases, and updates project context
   through the configured tools.

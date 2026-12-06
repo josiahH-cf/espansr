@@ -145,6 +145,7 @@ PROMPT_SECTIONS: Tuple[HelpSection, ...] = (
                 ":troubleshoot",
                 "debug with context checks, research, planning, fixing, and verification",
             ),
+            (":failure-replay", "replay a frozen operational failure with mocked effects"),
             (
                 ":fix-this",
                 "fix the in-context issue at its root and update the affected downstream material",
