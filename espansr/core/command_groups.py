@@ -98,6 +98,7 @@ COMMAND_GROUPS = (
             "dedupe-reconciliation",
             "core-behavior-stabilization",
             "verification",
+            "failure_replay",
             "oa_stability_check",
             "adversarial-review",
             "canary_runner",
@@ -301,6 +302,10 @@ _CUES = {
     "troubleshooting": (
         "Diagnose & repair",
         "A failure needs investigation, fixing, and verification.",
+    ),
+    "failure_replay": (
+        "Replay a failure",
+        "Frozen local evidence can show why a decision failed and test a correction with mocks.",
     ),
     "feature-restoration": (
         "Restore feature",
