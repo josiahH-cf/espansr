@@ -32,6 +32,7 @@ NOTES = (
     ("dot_morning", ":dot-morning", "dot-morning-review", {"personal-programs"}),
     ("dot_night", ":dot-night", "dot-night-review", {"personal-programs"}),
     ("riff", ":riff", "idea-riff", {"clarify-specs"}),
+    ("simplest_thing", ":simplest-thing", "simplest-thing", {"keep-moving"}),
     ("falsify", ":falsify", "skeptical-debate", {"research-challenge"}),
 )
 
@@ -313,6 +314,25 @@ def test_riff_tests_the_simplest_option_in_wider_context_without_implementing():
         "Distinguish an illustrative thought experiment from an observed real-world test",
         "confirm or falsify the key assumption",
         "Do not implement, buy, publish, launch background work, alter tasks",
+    )
+
+
+def test_simplest_thing_performs_and_retests_authorized_work_against_the_outcome():
+    assert_instructions(
+        "simplest_thing",
+        "its non-negotiables, and the observable check",
+        "Inspect the relevant existing flow",
+        "Make the smallest viable change or action within the user's authorization.",
+        "Preserve unrelated work and state.",
+        "expand the approach just enough to meet an unmet requirement within scope",
+        "external actions that lack authorization",
+        "Run the actual changed flow",
+        "safe, representative data",
+        "If the first pass misses, use the observed difference to revise",
+        "Rerun the failing check and any affected checks",
+        "Don't stage a failure when the first pass works.",
+        "report exactly what remains unverified",
+        "any correction and retest, and known limitations",
     )
 
 

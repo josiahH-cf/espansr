@@ -28,6 +28,7 @@ COMMAND_GROUPS = (
         "apply feedback, or answer recommendations.",
         (
             "one_shot",
+            "simplest-thing",
             "agent-orchestration",
             "continue",
             "unblock",
@@ -238,6 +239,10 @@ _CUES = {
     "one_shot": (
         "One shot",
         "You want a request planned, built, verified, reviewed, and delivered without questions.",
+    ),
+    "simplest-thing": (
+        "Make the smallest viable change",
+        "Do the authorized work and check the real result, revising if it misses the goal.",
     ),
     "agent-orchestration": (
         "Coordinate workers",

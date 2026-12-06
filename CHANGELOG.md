@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `:simplest-thing` carries out a minimal authorized change or action, checks
+  the real outcome with representative data, and revises and retests if needed.
+
 - `:falsify` adds scoped skeptical debate for ideas, decisions, arguments, plans,
   and research, with a neutral fresh-session handoff on explicit request.
 
