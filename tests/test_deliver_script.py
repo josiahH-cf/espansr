@@ -166,6 +166,26 @@ def test_delivers_through_every_stage_in_order(
     assert deliver.INDEPENDENT_LINE in summary
 
 
+@pytest.mark.parametrize("merge_commit", ["a" * 40, ""])
+def test_reinstall_from_release_requires_github_merge_commit(live_dir, merge_commit):
+    runner = FakeRunner(
+        live_dir, overrides={"--json mergeCommit --jq .mergeCommit.oid": (0, merge_commit)}
+    )
+    delivery = _delivery(runner, install_from_release=True)
+    if not merge_commit:
+        assert delivery.deliver() == deliver.EXIT_INSTALL
+        assert not runner.ran("espansr refresh")
+        return
+
+    assert delivery.deliver() == 0
+    assert (
+        runner.index("git pull --ff-only origin main")
+        < runner.index("--json mergeCommit --jq")
+        < runner.index(f"espansr refresh --from-checkout {merge_commit}")
+        < runner.index("espansr doctor")
+    )
+
+
 def test_ordinary_push_stops_on_non_fast_forward(live_dir, capsys):
     push = ["git", "push", "-u", "origin", "agent/feat-a-thing"]
     runner = FakeRunner(

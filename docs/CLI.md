@@ -58,6 +58,16 @@ Behavior:
 - Invalid local JSON files are reported and skipped by default.
 - `--apply --force` backs up invalid bundled-matching local JSON into `_versions/` and then replaces it.
 
+To preserve selected customized starter files across refreshes, create
+`preserved-starters.json` beside the live `templates/` directory in the
+espansr config directory. Use a JSON array of exact top-level JSON filenames,
+for example `["my_starter.json"]`. Existing selected files stay active and
+byte-for-byte intact, including if a later release renames or retires a starter.
+Missing files still seed normally. Remove a filename to resume bundled updates
+for it. This setting affects starter reconciliation only. Sharing preferences,
+Espanso expansions, and local command discovery keep their existing behavior.
+A retained customization can still cause a capability catalog parity warning.
+
 ### `espansr pull`
 
 Pull the latest template repository state from the configured Git remote, then
@@ -301,6 +311,14 @@ auto-detecting the repository folder from the installed package.
 
 `espansr record-install` is an installer helper that writes this metadata; you
 do not normally run it by hand.
+
+To switch to a verified release checkout, run
+`python -m espansr refresh --from-checkout FULL_COMMIT_ID` from that checkout.
+It requires the exact commit and a clean Git working tree. A successful
+reinstall records that checkout for future refreshes. Use
+`python scripts/deliver.py --install-from-release ...` to select the pull
+request's exact squash-merge commit in the documented delivery loop. Keep
+the checkout available while it is the recorded install root.
 
 ### `espansr sync`
 

@@ -841,13 +841,42 @@ def private_template_triggers(root: Path) -> Dict[str, List[Path]]:
     return owners
 
 
-def starter_kept_private(bundled_path: Path, private_triggers: Dict[str, List[Path]]) -> bool:
-    """Whether a bundled starter's trigger belongs to a private template in the live store."""
+def preserved_starters(templates_dir: Path) -> dict[str, str]:
+    """Return existing starters selected for preservation and their triggers."""
+    policy = templates_dir.parent / "preserved-starters.json"
+    if policy.is_symlink():
+        raise ValueError("preserved-starters.json must be a regular file.")
+    try:
+        names = json.loads(policy.read_text(encoding="utf-8-sig"))
+    except FileNotFoundError:
+        return {}
+    except (OSError, UnicodeError, ValueError) as exc:
+        raise ValueError("Could not read preserved-starters.json.") from exc
+    if not isinstance(names, list) or any(
+        not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*[.]json", name)
+        for name in names
+    ):
+        raise ValueError("preserved-starters.json must contain a list of top-level JSON filenames.")
+
+    keep = {}
+    for path in templates_dir.glob("*.json"):
+        if path.name not in names:
+            continue
+        try:
+            data = _load_template_object(path)
+        except ValueError as exc:
+            raise ValueError("A selected preserved starter is unreadable or invalid JSON.") from exc
+        keep[path.name] = _coerce_optional_string(data.get("trigger", "")).strip()
+    return keep
+
+
+def starter_trigger_is_kept(bundled_path: Path, kept_triggers: set[str]) -> bool:
+    """Whether an existing protected template already owns this starter's trigger."""
     try:
         trigger = _coerce_optional_string(_load_template_object(bundled_path).get("trigger", ""))
     except ValueError:
         return False
-    return bool(trigger) and trigger.strip() in private_triggers
+    return trigger.strip() in kept_triggers
 
 
 def get_bundled_templates_dir(anchor_path: Optional[Path | str] = None) -> Path:
@@ -889,6 +918,7 @@ class BundledTemplateReport:
     # The user's own files that no bundled starter manages (not the Local only flag).
     unbundled: List[Path] = field(default_factory=list)
     errors: List[str] = field(default_factory=list)
+    preserved: list[str] = field(default_factory=list)
 
     def has_drift(self) -> bool:
         """Return True when bundled templates differ from the local store."""
@@ -1103,12 +1133,17 @@ def build_bundled_template_report(
     local_paths = {}
     if local_root.exists():
         local_paths = {path.name: path for path in sorted(local_root.glob("*.json"))}
+    try:
+        preserved = preserved_starters(local_root)
+    except ValueError as exc:
+        return BundledTemplateReport(errors=[str(exc)])
+
     local_trigger_owners = _collect_local_trigger_owners(local_paths)
-    # A live copy marked local only belongs to the user: reconciliation never
-    # updates, renames, retires, or shadows it, and reports it as preserved.
-    # Its trigger stays its own in any folder, so no public starter is seeded
-    # beside a private one that was moved.
-    kept_local = {name for name, path in local_paths.items() if is_kept_private(path)}
+    # Keep selected live starters and private templates outside reconciliation.
+    # A private template owns its trigger even when it was moved into a folder.
+    kept_local = set(preserved) | {
+        name for name, path in local_paths.items() if is_kept_private(path)
+    }
     kept_triggers = {
         trigger
         for trigger, owners in local_trigger_owners.items()
@@ -1121,7 +1156,7 @@ def build_bundled_template_report(
         for old_filename in _RENAMED_BUNDLED_TEMPLATE_FILES.get(filename, ())
     }
 
-    report = BundledTemplateReport()
+    report = BundledTemplateReport(preserved=sorted(preserved))
     for filename, bundled_path in bundled_paths.items():
         if filename in kept_local:
             continue
@@ -1253,7 +1288,11 @@ def build_bundled_template_report(
     managed_filenames |= _collect_retired_bundled_template_entries(
         {name: path for name, path in local_paths.items() if name not in kept_local}, report
     )
-    report.unbundled = [path for name, path in local_paths.items() if name not in managed_filenames]
+    report.unbundled = [
+        path
+        for name, path in local_paths.items()
+        if name not in managed_filenames and name not in preserved
+    ]
     report.entries.sort(key=lambda entry: entry.filename.lower())
     report.unbundled.sort(key=lambda path: path.name.lower())
     return report

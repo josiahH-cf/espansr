@@ -161,6 +161,101 @@ def probe(repo: Path) -> dict:
     }
 
 
+def probe_preserved_reinstall(repo: Path) -> dict:
+    """Read the resulting native-Windows install via its own interpreter."""
+    import yaml
+
+    import espansr
+    from espansr.core.command_catalog import build_command_catalog
+    from espansr.core.config import get_templates_dir
+    from espansr.core.install_meta import load_install_meta
+    from espansr.integrations.espanso import get_match_dir
+
+    assert Path(espansr.__file__).resolve().is_relative_to(repo)
+    assert Path(load_install_meta().repo_dir).resolve() == repo
+    live = get_templates_dir()
+    matches = yaml.safe_load((get_match_dir() / "espansr.yml").read_text(encoding="utf-8"))[
+        "matches"
+    ]
+    entries = build_command_catalog()
+    return {
+        name: {
+            "expansions": [m["replace"] for m in matches if m.get("trigger") == data["trigger"]],
+            "discovery": [
+                [e.content, e.local_only] for e in entries if e.trigger == data["trigger"]
+            ],
+        }
+        for name in (
+            "litmus.json",
+            "unblock.json",
+            "clarify_features.json",
+            "user-note.json",
+            "native_reinstall_canary.json",
+        )
+        for data in [json.loads((live / name).read_text(encoding="utf-8"))]
+    }
+
+
+def verify_windows_preserved_reinstall(
+    task: Path, repo: Path, live: Path, env: dict[str, str]
+) -> None:
+    """Reinstall twice from a clean checkout other than the recorded one."""
+    selected = ("litmus.json", "unblock.json")
+    for number, name in enumerate(selected, 1):
+        data = json.loads((live / name).read_text(encoding="utf-8"))
+        data["content"] = f"Synthetic retained starter {number}.\nTrailing space stays. "
+        (live / name).write_bytes(json.dumps(data, indent=2).encode() + b"\r\n")
+    (live.parent / "preserved-starters.json").write_text(
+        json.dumps(list(selected)), encoding="utf-8"
+    )
+    preserved = {name: (live / name).read_bytes() for name in (*selected, "user-note.json")}
+
+    untouched = "clarify_features.json"
+    starter = repo / "templates" / untouched
+    assert json.loads((live / untouched).read_bytes()) == json.loads(starter.read_bytes())
+    data = json.loads(starter.read_bytes())
+    data["content"] += "Synthetic release update."
+    starter.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    new_template = {
+        "name": "Reinstall canary",
+        "trigger": ":native-reinstall-canary",
+        "content": "Synthetic new release trigger.",
+    }
+    (repo / "templates" / "native_reinstall_canary.json").write_text(
+        json.dumps(new_template, indent=2), encoding="utf-8"
+    )
+    run(["git", "add", "templates"], cwd=repo, env=env)
+    run(["git", "commit", "-m", "synthetic starter update"], cwd=repo, env=env)
+    revision = run(["git", "rev-parse", "HEAD"], cwd=repo, env=env).strip()
+    assert run(["git", "status", "--porcelain"], cwd=repo, env=env) == ""
+
+    refresh = [sys.executable, "-m", "espansr", "refresh", "--from-checkout", revision]
+    interpreter = repo / ".venv" / "Scripts" / "python.exe"
+    probe_command = [
+        str(interpreter),
+        str(Path(__file__).resolve()),
+        "--probe-preservation",
+        str(repo),
+    ]
+    initial = None
+    for _ in range(2):
+        run(refresh, cwd=repo, env=env)
+        assert {name: (live / name).read_bytes() for name in preserved} == preserved
+        assert json.loads((live / untouched).read_bytes()) == data
+        assert json.loads((live / "native_reinstall_canary.json").read_bytes()) == new_template
+        actual = json.loads(run(probe_command, cwd=task, env=env))
+        for name, state in actual.items():
+            expected = json.loads((live / name).read_bytes())["content"]
+            assert state == {"expansions": [expected], "discovery": [[expected, False]]}, name
+        if initial is not None:
+            assert actual == initial
+        initial = actual
+    print(
+        "Explicit Windows reinstall: both selected starters and the user note preserved, "
+        "ordinary starter updated, new trigger discoverable once, second reinstall stable."
+    )
+
+
 def verify(task: Path) -> None:
     repo = task / "checkout with spaces"
     repo.mkdir()
@@ -298,10 +393,16 @@ def verify(task: Path) -> None:
         "and both clipboard modes preserved."
     )
 
+    if os.name == "nt":
+        verify_windows_preserved_reinstall(task, peer, live, env)
+
 
 def main() -> None:
     if len(sys.argv) == 3 and sys.argv[1] == "--probe":
         print(json.dumps(probe(Path(sys.argv[2]).resolve())))
+        return
+    if len(sys.argv) == 3 and sys.argv[1] == "--probe-preservation":
+        print(json.dumps(probe_preserved_reinstall(Path(sys.argv[2]).resolve())))
         return
     if os.environ.get("GITHUB_ACTIONS") != "true":
         raise SystemExit("Run this installer canary on disposable GitHub Actions runners only.")

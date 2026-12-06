@@ -199,6 +199,7 @@ class Delivery:
         body: str | None,
         paths: list[str],
         install: bool = True,
+        install_from_release: bool = False,
         ordinary_push: bool = False,
         checks_timeout: float = 45 * 60,
         runner: Runner = run,
@@ -213,6 +214,7 @@ class Delivery:
         self.body = (body or self.commit_body or self.subject).strip() + "\n"
         self.paths = [p.replace("\\", "/") for p in paths]
         self.install = install
+        self.install_from_release = install_from_release
         self.ordinary_push = ordinary_push
         self.checks_timeout = checks_timeout
         self.runner = runner
@@ -597,11 +599,33 @@ class Delivery:
         self._git("branch", "-D", self.branch)
 
     def reinstall(self) -> None:
+        command = [self.python, "-m", "espansr", "refresh"]
+        if self.install_from_release:
+            merged = self._must(
+                self._run(
+                    [
+                        "gh",
+                        "pr",
+                        "view",
+                        str(self.pr_number),
+                        "--json",
+                        "mergeCommit",
+                        "--jq",
+                        ".mergeCommit.oid",
+                    ]
+                ),
+                EXIT_INSTALL,
+                "reading the pull request's merge commit",
+            ).stdout.strip()
+            if not re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", merged):
+                raise DeliveryError(EXIT_INSTALL, "GitHub did not report a full merge commit ID")
+            command.extend(["--from-checkout", merged])
+
         log = Path(tempfile.gettempdir()) / "espansr-deliver-refresh.log"
         # The installer restarts Espanso; never hand it a pipe the daemon could inherit.
         with open(log, "w", encoding="utf-8") as handle:
             result = self._run(
-                [self.python, "-m", "espansr", "refresh"],
+                command,
                 stdin=subprocess.DEVNULL,
                 stdout=handle,
                 stderr=subprocess.STDOUT,
@@ -694,7 +718,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         action="store_true",
         help="use a plain branch push and stop on a non-fast-forward update",
     )
-    parser.add_argument("--no-install", action="store_true", help="only when the user says so")
+    install_group = parser.add_mutually_exclusive_group()
+    install_group.add_argument(
+        "--no-install", action="store_true", help="only when the user says so"
+    )
+    install_group.add_argument(
+        "--install-from-release",
+        action="store_true",
+        help="reinstall from this clean checkout at the PR's full merge commit and record it",
+    )
     parser.add_argument("--checks-timeout-minutes", type=float, default=45)
     args = parser.parse_args(argv)
     # Installer output can hold characters a Windows console code page lacks;
@@ -711,6 +743,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         body=args.body_file.read_text(encoding="utf-8") if args.body_file else None,
         paths=args.paths,
         install=not args.no_install,
+        install_from_release=args.install_from_release,
         ordinary_push=args.ordinary_push,
         checks_timeout=args.checks_timeout_minutes * 60,
     )
