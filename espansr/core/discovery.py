@@ -171,8 +171,9 @@ PROMPT_SECTIONS: Tuple[HelpSection, ...] = (
             ),
             (
                 ":oa-stability-check",
-                "verify OA runtime and actual Dot tool calls on JO with minimal canaries",
+                "verify the Dot reply from Claude and OA's runtime and tool owners",
             ),
+            (":dot-stability", "open the OA Stability Check"),
             (
                 ":core-behaviors",
                 "confirm core behaviors in one question round, then stabilize and verify them",

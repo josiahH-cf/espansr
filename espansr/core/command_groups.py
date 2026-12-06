@@ -102,6 +102,7 @@ COMMAND_GROUPS = (
             "verification",
             "failure_replay",
             "oa_stability_check",
+            "dot_stability",
             "adversarial-review",
             "canary_runner",
             "observed-journey",
@@ -194,12 +195,13 @@ CUSTOM_GROUP = CommandGroup(
 
 # Role and recognition cue. These describe the bundled job; full, live template
 # descriptions and use/avoid guidance remain visible in the selected detail.
+_OA_STABILITY_CUE = (
+    "Check OA stability",
+    "Verify the Dot reply from Claude and check OA runtime, automation, and tools.",
+)
 _CUES = {
-    "oa_stability_check": (
-        "Check OA stability",
-        "Verify OA runtime, automation and actual Dot tool calls through current owners, "
-        "with minimal authorized canaries and reconciled cleanup.",
-    ),
+    "oa_stability_check": _OA_STABILITY_CUE,
+    "dot_stability": _OA_STABILITY_CUE,
     "annotation-review": (
         "Annotate anything",
         "You want the actual material clearly numbered so you can annotate, revise and discuss it.",
