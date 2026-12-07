@@ -7,6 +7,7 @@ Local preferences and clipboard mode are saved; scratchpad text never is.
 
 import html
 import sys
+from collections.abc import Callable
 from typing import Optional
 from urllib.parse import quote, unquote
 
@@ -1184,7 +1185,11 @@ class CommandsPopupDialog(QDialog):
         super().keyPressEvent(event)
 
 
-def launch_commands_popup(entries: Optional[list[CommandCatalogEntry]] = None) -> None:
+def launch_commands_popup(
+    entries: Optional[list[CommandCatalogEntry]] = None,
+    *,
+    activation: Callable[[int], None] | None = None,
+) -> None:
     """Create the QApplication and launch the commands popup."""
     app: Optional[QApplication] = QApplication.instance()  # type: ignore[assignment]
     owns_app = app is None
@@ -1192,8 +1197,15 @@ def launch_commands_popup(entries: Optional[list[CommandCatalogEntry]] = None) -
         app = QApplication(sys.argv)
 
     dialog = CommandsPopupDialog(entries=entries)
-    dialog.show()
-    dialog.activateWindow()
+    if activation is not None and not dialog.windowFlags() & Qt.WindowType.WindowStaysOnTopHint:
+        # Let the one-shot launcher handoff decide whether startup should focus.
+        dialog.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+        dialog.show()
+        activation(int(dialog.winId()))
+        dialog.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, False)
+    else:
+        dialog.show()
+        dialog.activateWindow()
     if owns_app:
         app.exec()
         return

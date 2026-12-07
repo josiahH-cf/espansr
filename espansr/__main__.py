@@ -1042,13 +1042,23 @@ def cmd_completions(args) -> int:
 
 def cmd_gui(args) -> int:
     """Launch the PyQt6 GUI."""
-    _auto_pull_if_configured()
     if getattr(args, "view", "main") == "commands":
+        activation = None
+        if sys.platform == "win32" and getattr(args, "from_espanso", False):
+            from espansr.ui.windows_activation import PopupActivation
+
+            activation = PopupActivation()
+
+        _auto_pull_if_configured()
         from espansr.ui.commands_popup import launch_commands_popup
 
-        launch_commands_popup()
+        if activation is None:
+            launch_commands_popup()
+        else:
+            launch_commands_popup(activation=activation.activate)
         return 0
 
+    _auto_pull_if_configured()
     from espansr.ui.main_window import launch
 
     launch()
@@ -2570,6 +2580,7 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     import_parser.add_argument("path", help="Path to a JSON file or directory of JSON files")
     gui_parser = subparsers.add_parser("gui", help="Launch the GUI")
+    gui_parser.add_argument("--from-espanso", action="store_true", help=argparse.SUPPRESS)
     gui_parser.add_argument(
         "--view",
         choices=["main", "commands"],

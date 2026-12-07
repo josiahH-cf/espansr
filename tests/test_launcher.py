@@ -94,6 +94,22 @@ def test_generate_commands_popup_creates_valid_yaml(tmp_path):
     assert "espansr gui --view commands" in match["vars"][0]["params"]["cmd"]
 
 
+def test_windows_commands_match_opts_in_to_one_shot_activation(tmp_path):
+    from espansr.integrations.espanso import generate_commands_popup_file
+
+    with (
+        patch("espansr.integrations.espanso.is_wsl2", return_value=False),
+        patch("espansr.integrations.espanso.is_windows", return_value=True),
+        patch("espansr.integrations.espanso._path_exists_safe", return_value=True),
+    ):
+        assert generate_commands_popup_file(match_dir=tmp_path)
+
+    data = yaml.safe_load((tmp_path / "espansr-commands.yml").read_text(encoding="utf-8"))
+    params = data["matches"][0]["vars"][0]["params"]
+    assert params["shell"] == "powershell"
+    assert "'gui', '--view', 'commands', '--from-espanso'" in params["cmd"]
+
+
 def test_generate_launcher_uses_config_trigger(tmp_path):
     """generate_launcher_file() uses launcher_trigger from config."""
     match_dir = tmp_path / "match"
