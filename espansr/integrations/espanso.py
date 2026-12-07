@@ -553,7 +553,7 @@ def generate_commands_popup_file(match_dir: Optional[Path] = None) -> bool:
     return _generate_gui_trigger_file(
         filename=COMMANDS_POPUP_FILE_NAME,
         trigger=COMMANDS_POPUP_TRIGGER,
-        gui_args=["--view", "commands"],
+        gui_args=["--view", "commands", *(["--from-espanso"] if is_windows() else [])],
         match_dir=match_dir,
     )
 
