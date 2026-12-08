@@ -52,6 +52,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- `:dot-stability` expands the same prompt as `:oa-stability-check`. The
+  stability report starts with the standing Claude reply and preserved native
+  route check, then uses OA's shared probes and owner receipts for the program
+  and integration rows.
+
 - `:explain` automatically previews the experience a spec pack would create,
   including important branches and grounded or labeled illustrative examples.
   It keeps the one-page format for ordinary inputs.

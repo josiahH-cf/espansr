@@ -32,7 +32,7 @@ quick help (`espansr.core.discovery`), so the surfaces cannot drift; run
 
 <!-- BEGIN generated note list: run `python scripts/sync_discovery.py --apply` after changing templates -->
 - Agent feature prompts: `:project-init-llm`, `:feature`, `:clarify-features`, `:cb-transcript-feature`
-- Project and maintenance prompts: `:goal`, `:clarity`, `:troubleshoot`, `:failure-replay`, `:fix-this`, `:bring-back-feature`, `:one-shot`, `:agent-orchestrator`, `:continue`, `:unblock`, `:verify`, `:simplest-thing`, `:oa-stability-check`, `:core-behaviors`, `:adversary-review`, `:litmus`, `:canary-runner`, `:feedback`, `:docs-qa`, `:work-merge`, `:repo-reconcile`, `:prune`, `:dedupe`, `:test-speed`, `:friction`, `:journey`, `:user-journey`
+- Project and maintenance prompts: `:goal`, `:clarity`, `:troubleshoot`, `:failure-replay`, `:fix-this`, `:bring-back-feature`, `:one-shot`, `:agent-orchestrator`, `:continue`, `:unblock`, `:verify`, `:simplest-thing`, `:oa-stability-check`, `:dot-stability`, `:core-behaviors`, `:adversary-review`, `:litmus`, `:canary-runner`, `:feedback`, `:docs-qa`, `:work-merge`, `:repo-reconcile`, `:prune`, `:dedupe`, `:test-speed`, `:friction`, `:journey`, `:user-journey`
 - Personal program prompts: `:dot-morning`, `:dot-night`, `:finance-review`, `:project-personal-growth`, `:project-systems`, `:project-decision-helper`
 - Git helpers: `:git-yolo-sh`, `:git-rebase-sh`, `:git-branch-sh`, `:git-yolo-ps`, `:git-rebase-ps`, `:git-branch-ps`
 - Explanation, research, and analysis prompts: `:q&a`, `:explain`, `:show-me`, `:annotate`, `:tldr`, `:riff`, `:visual`, `:sample`, `:reality-max`, `:reality-min`, `:gaps`, `:falsify`, `:meta`, `:right-tool`, `:stabilize`, `:context`, `:template-builder`, `:reverse-engineer`, `:sanitize`, `:research`, `:article-dive`, `:audit`, `:html-help-doc`, `:playbook`, `:ui-ux-audit`, `:cb-agenda`, `:cb-sync`
@@ -629,20 +629,17 @@ ask-first checkpoint rules. Neither prompt adds a schedule or permissions.
 
 ## OA Stability Check
 
-`:oa-stability-check` checks OA on JO through the installed runtime and existing
-automation, integration and actual Dot tool owners. It covers Telegram, Todoist,
-configured OpenClaw, Claude, Codex and the actual Dot surfaces, and requires a
-verified identity for a component called OpenCloud. It reuses qualified receipts,
-uses the smallest adequate supported model for minimal authorized canaries, keeps
-fresh/cached/historical/blocked/untested evidence distinct, and removes only exact
-owned disposable resources after reconciliation. Prior denials, Stops, active
-work, mappings and uncertain-effect identities remain with their owners.
-Every run requires a fresh, one-turn, read-only check from the retained Dot to
-Personal WSL Claude Code (`P-L-Claude`). The original OA outcome and completed
-native turn must agree. Missing grant, checkout or completion evidence holds
-the stability verdict.
+`:oa-stability-check` and `:dot-stability` expand the same prompt. It checks
+the reply from standing Claude on the actual retained Dot and preserves the
+separate read-only Personal WSL Claude Code route check. Both need fresh
+evidence, and running the command authorizes those two bounded Claude checks.
 
-Expanding this prompt starts no check, grants no access and performs no live effect.
+The report starts with those two Claude checks, then covers OA runtime,
+freshness, native tools, worker isolation, spec-bound launches, advisor,
+governance, and registered integrations through their existing owners.
+It reads the shared advisor probes and uses the original operation IDs to
+reconcile missing replies. Blocked and unverified rows identify the next
+owner action. Expanding a trigger inserts the prompt for later use.
 
 ## Creating Templates
 
