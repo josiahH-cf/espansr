@@ -1,6 +1,7 @@
 """Contract for :article-flow-revision, Article Flow's revision entry prompt.
 
-Espansr owns the expansion; Article Flow owns validation and publication. Expanding the trigger inserts the prompt and
+Espansr owns expansion; Article Flow owns validation and publication.
+Expanding the trigger inserts the prompt and
 nothing else: it starts no Article Flow run and publishes nothing.
 """
 
