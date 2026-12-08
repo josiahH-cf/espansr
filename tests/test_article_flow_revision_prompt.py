@@ -16,7 +16,7 @@ from espansr.core.discovery import SYSTEM_TRIGGERS, render_docs_note_list, rende
 ROOT = Path(__file__).resolve().parents[1]
 NOTE = ROOT / "templates" / "article_flow_revision.json"
 # Exact approved prompt contract; intentional edits must update this pin.
-SUPPLIED_SHA256 = "552ca9650422b27f541bc9725e3400b5f595a4bb75a3ff167a33c7de2837c743"
+SUPPLIED_SHA256 = "8cd86c710d40fbb7af30a57c78fc5593ee392978a4b688a9063052231dbf821d"
 
 
 def _note() -> dict:
@@ -95,11 +95,14 @@ def test_the_first_reply_asks_for_thoughts_and_waits_before_drafting():
     "requirement",
     [
         "verified Tuesday publication receipt for this review cycle",
-        "exact canonical article URL and verified source revision",
+        "exact canonical article URL, exact revision-source URL and verified source revision",
         "A queued, drafted, pushed, previous-cycle or merely live article is not",
         "If the receipt is missing, ambiguous, or stale",
         "Never pick the most recent article as a fallback.",
-        "Standalone (the user explicitly names an article or provides its URL)",
+        "handoff comments in Todoist when accessible.",
+        "VERIFIED LIVE state",
+        "small pasted receipt with those fields",
+        "Standalone (the user explicitly selects an article by name or URL",
         "Only in explicitly named standalone mode, if a legacy page",
         "use the authorized connected browser to reproduce and verify",
         "If actual browser access, permissions, or capture is unavailable",
