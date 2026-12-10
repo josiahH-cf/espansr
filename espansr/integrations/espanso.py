@@ -681,13 +681,18 @@ def _sync_bundled_templates_before_espanso(
     bundled_dir: Optional[Path] = None,
 ) -> bool:
     """Apply bundled template updates before writing Espanso output."""
-    from espansr.core.templates import sync_bundled_templates_to_live
+    from espansr.core.catalog_update import project_catalog
+    from espansr.core.config import get_templates_dir
+    from espansr.core.templates import get_bundled_templates_dir, sync_bundled_templates_to_live
 
-    report, result = sync_bundled_templates_to_live(
-        templates_dir=templates_dir,
-        bundled_dir=bundled_dir,
-        dry_run=dry_run,
-    )
+    if dry_run:
+        report, result = sync_bundled_templates_to_live(
+            templates_dir=templates_dir, bundled_dir=bundled_dir, dry_run=True
+        )
+    else:
+        report, result = project_catalog(
+            bundled_dir or get_bundled_templates_dir(), templates_dir or get_templates_dir()
+        )
 
     for error in report.errors:
         print(f"Error: {error}")
@@ -713,19 +718,6 @@ def _sync_bundled_templates_before_espanso(
             print(f"  {entry.filename}")
         return False
 
-    if not dry_run:
-        from espansr.core.capability_catalog import sync_workflow_projection
-        from espansr.core.config import get_templates_dir
-        from espansr.core.templates import get_bundled_templates_dir
-
-        try:
-            sync_workflow_projection(
-                bundled_dir or get_bundled_templates_dir(), templates_dir or get_templates_dir()
-            )
-        except (OSError, ValueError):
-            print("Workflow projection failed; last complete capability catalog retained.")
-            return False
-
     return True
 
 
@@ -747,6 +739,7 @@ def _publish_capability_catalog(bundled_dir: Optional[Path], templates_dir: Path
         publish_catalog,
         source_revision,
     )
+    from espansr.core.catalog_update import CatalogPreflightError
     from espansr.core.templates import get_bundled_templates_dir
 
     canonical_root = bundled_dir or get_bundled_templates_dir()
@@ -762,6 +755,8 @@ def _publish_capability_catalog(bundled_dir: Optional[Path], templates_dir: Path
             f"Warning: {exc}. Connected tools can still read it; delete that file to stop "
             "sharing the template."
         )
+    except CatalogPreflightError as exc:
+        return f"Capability catalog drift/unavailable. {exc}"
     except (OSError, ValueError):
         if (Path(templates_dir) / PUBLICATION_PATH).exists():
             return "Capability catalog drift/unavailable; last complete publication retained."

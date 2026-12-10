@@ -116,11 +116,11 @@ is re-evaluated per read, never stored as a permanent availability receipt.
 
 ## Publication and failure
 
-The existing publish/setup/install path qualifies the catalog after writing
-trigger output. Bundled sync also projects source workflow files and preserves
-overwritten raw topology under `_versions/wf/`. Backups use short digest names
-for Windows path limits and compare existing bytes before reuse. No cleanup
-or deletion of user workflow files is added.
+The managed update path qualifies the proposed installed definitions, including
+preserved starters, before promoting replacements. Bundled sync also projects
+source workflow files and preserves overwritten raw topology under
+`_versions/wf/`. Backups use short digest names for Windows path limits and
+compare existing bytes before reuse.
 
 `_meta/capabilities.json` is one atomic, deterministic descriptor/receipt envelope
 in the installed templates root. It binds the complete canonical definition
@@ -140,6 +140,16 @@ Trigger publication remains usable for intentional local edits and prints a
 catalog drift warning. Catalog qualification proves definition parity, without
 claiming an Espanso process reload or actual client typing. Those have their
 own owner checks.
+
+During a managed update, a reader can recognize the previous generation from
+`_meta/catalog-update/pending.json`. The `espansr-catalog-update-v1` journal
+names the active envelope's `previous_catalog_sha256` and the changed members'
+`before_sha256` and `after_sha256` byte digests. A reader may use a saved
+`<before_sha256>.bin` only for the matching published member while its live
+file is shareable and exactly matches the planned replacement. It validates
+the saved bytes and rereads the envelope and journal before returning them.
+Missing files, changed sharing declarations and unrelated drift keep their
+normal handling. Activating the new qualified envelope ends the transition.
 
 `inspect_catalog` returns `current` and the last `published` envelope separately.
 Consumers display drift/unavailability alongside old descriptors, without

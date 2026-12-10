@@ -8,6 +8,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The OA stability check now distinguishes passive sign-in and install checks
+  from manual Claude canaries, reports the first failing owner, and verifies
+  catalog, broker, restart and scheduled delivery evidence from each caller.
+- Managed catalog updates qualify the prospective definitions before promotion.
+  Cooperating readers can verify the previous generation across an interrupted
+  replacement while honoring current sharing choices.
+- Finance reviews honor the selected period and retain report-only behavior.
+  The project systems note follows the relocated sources.
 - `:dot-morning` resumes at the last confirmed Project and task, one at a time,
   and gives the day's rundown on request. `:dot-night` saves the next Project
   and task as the morning position when the user agrees, and otherwise says the
