@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- `:template-builder` fits each command to its role, with no fixed length or
+  size limit on the command or what it produces. When the clipboard, Espansr or
+  Espanso cannot carry the full text, it lets the first pass through, then fits
+  the command or extends the tool and says which limit applied. Only its own
+  commentary stays brief.
 - The OA stability check now distinguishes passive sign-in and install checks
   from manual Claude canaries, reports the first failing owner, and verifies
   catalog, broker, restart and scheduled delivery evidence from each caller.
