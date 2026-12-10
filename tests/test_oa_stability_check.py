@@ -84,6 +84,11 @@ def test_oa_check_requires_a_fresh_live_claude_code_canary(note):
         "a separate fresh, single-turn, no-write canary",
         "Personal WSL Claude Code (`P-L-Claude`)",
         "trusted registered checkout for the exact Project, repository and route",
+        "POST /console/execution-preview",
+        "code_use: read",
+        "route_check",
+        "If a ready matching preview is unavailable, report Unverified and leave the "
+        "canary undispatched.",
         "`oa_launch_managed_local` with the fixed `kind: route-check`",
         "only when the fixed interface accepts those controls. Otherwise use the route default.",
         "`oa_launch_status` with `managed=true` under the original operation ID",
@@ -94,6 +99,9 @@ def test_oa_check_requires_a_fresh_live_claude_code_canary(note):
         "Reconcile uncertainty only under the original operation identity",
     ):
         assert required in section
+    assert section.index("POST /console/execution-preview") < section.index(
+        "Invoke `oa_launch_managed_local`"
+    )
 
 
 def test_oa_check_covers_named_tools_without_equating_opencloud_with_openclaw(note):
@@ -205,3 +213,44 @@ def test_stability_check_preserves_in_flight_canaries_and_records_its_basis(note
         "read the original receipts for both canaries before considering any next action" in content
     )
     assert "Keep the original operation ID" in content
+
+
+def test_passive_checks_do_not_dispatch_canaries_or_claim_a_full_pass(note):
+    content = note["content"]
+    modes = content.split("## When to run each check\n\n", 1)[1].split("\n\n## ", 1)[0]
+    for requirement in (
+        "manual full check",
+        "existing logon, install and scheduled owners",
+        "no model turns",
+        "last verified boot",
+        "only a new boot",
+        "original receipt",
+        "full pass",
+    ):
+        assert requirement in modes
+
+
+def test_stability_check_requires_recovery_evidence_from_each_owner(note):
+    content = note["content"]
+    broker = next(line for line in content.splitlines() if line.startswith("| Broker access |"))
+    for requirement in (
+        "retained Dot",
+        "Personal Codex",
+        "interactive Personal Claude Code",
+        "oa_read_credential_metadata",
+        "interactive_unlock_used",
+        "client consent",
+        "two fresh",
+    ):
+        assert requirement in broker
+    for requirement in (
+        "qualified generation digest",
+        "cold reader",
+        "current systemd invocation",
+        "scoped source equivalence",
+        "first failing boundary",
+        "last successful recovery",
+        "original occurrence",
+        "downstream effect",
+    ):
+        assert requirement in content

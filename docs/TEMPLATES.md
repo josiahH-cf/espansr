@@ -641,6 +641,13 @@ It reads the shared advisor probes and uses the original operation IDs to
 reconcile missing replies. Blocked and unverified rows identify the next
 owner action. Expanding a trigger inserts the prompt for later use.
 
+Existing logon, install and scheduled owners use the passive checks without
+starting model turns. The report identifies the boot and installed revision,
+the first failed dependency, its last success and the owner who can verify
+recovery. It checks the qualified catalog digest, the actual effects of due
+jobs, and separate broker receipts for Dot, Codex and eligible interactive
+Claude Code sessions. A full check retains the two separate Claude canaries.
+
 ## Creating Templates
 
 Create templates with the GUI **New** and **Save** actions, by importing a JSON

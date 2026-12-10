@@ -1303,13 +1303,34 @@ def apply_bundled_template_report(
     manager: Optional[TemplateManager] = None,
     dry_run: bool = False,
     force_invalid_local: bool = False,
+    deferred_removals: Optional[dict[Path, bytes]] = None,
+    expected_files: Optional[dict[Path, Optional[bytes]]] = None,
 ) -> BundledTemplateApplyResult:
     """Apply bundled-template changes described by *report* to the live store."""
     if manager is None:
         manager = get_template_manager()
 
+    def remove_old(path: Path) -> None:
+        if deferred_removals is None:
+            path.unlink(missing_ok=True)
+        else:
+            deferred_removals[path] = path.read_bytes()
+
     result = BundledTemplateApplyResult()
     for entry in report.entries:
+        if expected_files is not None and entry.status != "up_to_date":
+            paths = [entry.local_path]
+            if entry.status in {"invalid_local", "renamed_local"} and entry.target_path:
+                paths.append(entry.target_path)
+            for path in paths:
+                if path.is_symlink():
+                    raise ValueError("A starter changed during projection.")
+                try:
+                    raw = path.read_bytes()
+                except FileNotFoundError:
+                    raw = None
+                if path in expected_files and raw != expected_files[path]:
+                    raise ValueError("A starter changed during projection.")
         if entry.status == "missing_local":
             if not dry_run:
                 entry.local_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1341,7 +1362,7 @@ def apply_bundled_template_report(
                 target_path.parent.mkdir(parents=True, exist_ok=True)
                 atomic_copy(entry.bundled_path, target_path)
                 if entry.local_path != target_path:
-                    entry.local_path.unlink()
+                    remove_old(entry.local_path)
             result.migrated += 1
             continue
 
@@ -1361,7 +1382,7 @@ def apply_bundled_template_report(
                     if backup_path is None:
                         result.skipped_invalid.append(entry)
                         continue
-                entry.local_path.unlink(missing_ok=True)
+                remove_old(entry.local_path)
             result.retired += 1
             continue
 
@@ -1380,7 +1401,7 @@ def apply_bundled_template_report(
                         target_path.parent.mkdir(parents=True, exist_ok=True)
                     atomic_copy(entry.bundled_path, target_path)
                     if entry.local_path != target_path:
-                        entry.local_path.unlink(missing_ok=True)
+                        remove_old(entry.local_path)
                 result.forced += 1
                 continue
             result.skipped_invalid.append(entry)
@@ -1401,6 +1422,12 @@ def sync_bundled_templates_to_live(
     local JSON is skipped unless ``force_invalid_local`` is set.
     """
     local_root = templates_dir or get_templates_dir()
+    if not dry_run and (local_root / "_meta/capabilities.json").exists():
+        from espansr.core.catalog_update import project_catalog
+
+        return project_catalog(
+            bundled_dir or get_bundled_templates_dir(), local_root, force=force_invalid_local
+        )
     report = build_bundled_template_report(
         templates_dir=local_root,
         bundled_dir=bundled_dir,

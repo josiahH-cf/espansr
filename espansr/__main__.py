@@ -254,6 +254,22 @@ def cmd_setup(args) -> int:
         print("Setup cannot continue because starter templates could not be located.")
         return 1
 
+    espanso_dir = get_espanso_config_dir()
+    projected = False
+    if not dry_run and espanso_dir and (templates_dir / "_meta/capabilities.json").exists():
+        # Qualify the complete prospective catalog before even seeding new
+        # starters in an installed generation or regenerating command menus.
+        from espansr.core.catalog_update import project_catalog
+
+        report, result = project_catalog(bundled_dir, templates_dir)
+        if report.errors or result.skipped_invalid:
+            for error in report.errors:
+                print(fail(error))
+            if result.skipped_invalid:
+                print(fail("Invalid local starter. Check espansr starters before refreshing."))
+            return 1
+        projected = True
+
     copied = 0
     existing = 0
     if not dry_run:
@@ -321,7 +337,6 @@ def cmd_setup(args) -> int:
             print("Validation: all templates valid")
 
     # ── Espanso detection and launcher ────────────────────────────────────
-    espanso_dir = get_espanso_config_dir()
     espanso_found = bool(espanso_dir)
     espanso_setup_failed = False
     if espanso_dir:
@@ -355,7 +370,7 @@ def cmd_setup(args) -> int:
                     )
             if not all(generated.values()):
                 espanso_setup_failed = True
-            if not sync_to_espanso(update_bundled=True, bundled_dir=bundled_dir):
+            if not sync_to_espanso(update_bundled=not projected, bundled_dir=bundled_dir):
                 print("Publish: failed — run 'espansr publish' after resolving the issues above")
                 espanso_setup_failed = True
     else:
@@ -528,12 +543,21 @@ def cmd_sync_bundled(args) -> int:
         print(ok("Bundled templates are already in sync."))
         return 0
 
-    result = apply_bundled_template_report(
-        report,
-        manager=TemplateManager(templates_dir=templates_dir),
-        dry_run=dry_run,
-        force_invalid_local=force,
-    )
+    if not dry_run and (templates_dir / "_meta/capabilities.json").exists():
+        from espansr.core.catalog_update import project_catalog
+
+        report, result = project_catalog(_get_bundled_dir(), templates_dir, force=force)
+        if report.errors:
+            for error in report.errors:
+                print(fail(error))
+            return 2
+    else:
+        result = apply_bundled_template_report(
+            report,
+            manager=TemplateManager(templates_dir=templates_dir),
+            dry_run=dry_run,
+            force_invalid_local=force,
+        )
 
     if result.copied or result.updated or result.migrated or result.retired or result.forced:
         prefix = "[dry-run] " if dry_run else ""

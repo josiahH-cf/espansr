@@ -153,6 +153,15 @@ def validate_all(espanso_config_dir: Optional[Path] = None) -> List[ValidationWa
     manager = get_template_manager()
     templates = list(manager.iter_with_triggers())
 
+    warnings = validate_triggered_templates(templates)
+    warnings.extend(_system_trigger_collision_warnings(templates))
+    warnings.extend(_capability_id_duplicate_warnings(templates))
+    warnings.extend(_external_match_file_warnings(templates, espanso_config_dir))
+    return warnings
+
+
+def validate_triggered_templates(templates: list[Template]) -> List[ValidationWarning]:
+    """Check the expansion set before touching the installed definitions."""
     warnings: List[ValidationWarning] = []
 
     # Per-template validation
@@ -178,10 +187,6 @@ def validate_all(espanso_config_dir: Optional[Path] = None) -> List[ValidationWa
                         template_name=template_name,
                     )
                 )
-
-    warnings.extend(_system_trigger_collision_warnings(templates))
-    warnings.extend(_capability_id_duplicate_warnings(templates))
-    warnings.extend(_external_match_file_warnings(templates, espanso_config_dir))
 
     return warnings
 

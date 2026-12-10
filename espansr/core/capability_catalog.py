@@ -16,7 +16,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from espansr.core.atomic import atomic_copy, atomic_write_bytes
+from espansr.core.atomic import atomic_copy, atomic_write_bytes, exclusive_file_lock
 from espansr.core.capabilities import effective_capability_id
 from espansr.core.templates import Template, is_kept_private
 from espansr.core.workflows import WORKFLOWS_SUBDIR, validate_manifest_data
@@ -193,6 +193,7 @@ def build_catalog(
     installed_root: Path | None = None,
     *,
     revision: str | None = None,
+    projected_paths: dict[str, Path] | None = None,
 ) -> dict:
     """Pure deterministic descriptor over canonical definitions and a projection.
 
@@ -302,11 +303,10 @@ def build_catalog(
                         },
                     }
                 )
-            entry["installed"] = _projection(
-                _definition_path(installed_root, relative) if installed_root is not None else None,
-                raw,
-                data,
-            )
+            installed = _definition_path(installed_root, relative) if installed_root else None
+            if projected_paths and relative in projected_paths:
+                installed = projected_paths[relative]
+            entry["installed"] = _projection(installed, raw, data)
             entry["errors"] = []
             entry["usable"] = True
         except (OSError, ValueError, UnicodeError, TypeError, KeyError, AttributeError):
@@ -474,6 +474,19 @@ def withdraw_private_publication(source_root: Path, installed_root: Path) -> boo
 def publish_catalog(
     source_root: Path, installed_root: Path, *, revision: str | None = None
 ) -> dict:
+    """Serialize an ordinary publication with managed projection writers."""
+    from espansr.core.catalog_update import UPDATE, _finish
+
+    lock = _definition_path(installed_root, UPDATE.parent / "catalog-update.lock")
+    with exclusive_file_lock(lock, timeout=10):
+        published = _publish_catalog(source_root, installed_root, revision=revision)
+        _finish(installed_root)
+        return published
+
+
+def _publish_catalog(
+    source_root: Path, installed_root: Path, *, revision: str | None = None
+) -> dict:
     """Existing install/publish owner calls this after projection writes.
 
     One atomic envelope contains descriptor and receipt. Invalid or partial
@@ -494,7 +507,17 @@ def publish_catalog(
                 "catalog unqualified; the last publication describes a template now marked "
                 f"local only and could not be removed: {installed_root / PUBLICATION_PATH}"
             )
-        raise ValueError("catalog unqualified; last complete publication retained")
+        from espansr.core.catalog_update import qualification_error
+
+        try:
+            read_publication(installed_root)
+        except FileNotFoundError:
+            status = "none is published until it is complete"
+        except (OSError, ValueError):
+            status = "the previous publication could not be verified"
+        else:
+            status = "last complete publication retained"
+        raise qualification_error(catalog, status)
     atomic_write_bytes(
         _definition_path(installed_root, PUBLICATION_PATH), canonical_bytes(catalog) + b"\n"
     )

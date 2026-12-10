@@ -8,6 +8,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The OA stability check now distinguishes passive sign-in and install checks
+  from manual Claude canaries, reports the first failing owner, and verifies
+  catalog, broker, restart and scheduled delivery evidence from each caller.
+- Managed catalog updates qualify the prospective definitions before promotion.
+  Cooperating readers can verify the previous generation across an interrupted
+  replacement while honoring current sharing choices.
+- Finance reviews honor the selected period and retain report-only behavior.
+  The project systems note follows the relocated sources.
+
 - `:article-flow-revision` binds the Wednesday default to Tuesday’s verified
   publication receipt, retains explicitly named standalone reviews, and returns
   a private ZIP and review PDF without granting publication authority.
