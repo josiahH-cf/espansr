@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- `:dot-morning` resumes at the last confirmed Project and task, one at a time,
+  and gives the day's rundown on request. `:dot-night` saves the next Project
+  and task as the morning position when the user agrees, and otherwise says the
+  position was not saved.
+
 - `:article-flow-revision` binds the Wednesday default to Tuesday’s verified
   publication receipt, retains explicitly named standalone reviews, and returns
   a private ZIP and review PDF without granting publication authority.
