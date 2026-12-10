@@ -189,6 +189,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `scripts/deliver.py` prints a character the console cannot encode as `?`,
+  the installer's output included. A script that ran its stages directly on a
+  Windows console in cp1252 (no `PYTHONUTF8`) stopped with `UnicodeEncodeError`
+  right after `espansr refresh` had installed, and the delivery's exit code was
+  lost; only `python scripts/deliver.py` set its streams up for this.
 - `:bring-back-feature` bisects only in a temporary worktree or disposable
   copy, never in your working tree, and when the old and new behaviors
   conflict it waits for your answer before restoring instead of choosing

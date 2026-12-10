@@ -159,6 +159,24 @@ def masked(text: str) -> str:
     return URL_CREDENTIALS.sub("***@", text)
 
 
+def say(text: str = "", *, flush: bool = False) -> None:
+    """Print one line of output that the console's code page can never stop.
+
+    Windows Python writes redirected output in the locale code page (often
+    cp1252) unless PYTHONUTF8 is set, and installer output can hold characters
+    it lacks: an ellipsis the installer wrote in cp1252 reads back from the
+    refresh log as U+FFFD. Raising there ended a delivery after Espansr was
+    installed, without its exit code. main() makes the streams replace such
+    characters, but scripts also call the stages directly, so each line shows
+    them as ``?`` here whatever the caller set up.
+    """
+    try:
+        print(text, flush=flush)
+    except UnicodeEncodeError:
+        encoding = getattr(sys.stdout, "encoding", None) or "ascii"
+        print(text.encode(encoding, "replace").decode(encoding, "replace"), flush=flush)
+
+
 def same_template(raw: bytes, identities: dict[str, set[str]]) -> bool:
     """True when *raw* is a version of one of those templates, whatever its name."""
     data = template_object(raw)
@@ -230,7 +248,7 @@ class Delivery:
     def _run(self, argv: Sequence[str], *, cwd: Path = ROOT, **kwargs):
         shown = masked(" ".join(argv))  # git ls-remote takes a URL that may carry a token
         self.commands.append(shown)
-        print(f"$ {shown}", flush=True)
+        say(f"$ {shown}", flush=True)
         return self.runner(list(argv), cwd=cwd, **kwargs)
 
     def _git(self, *args: str, **kwargs):
@@ -631,7 +649,7 @@ class Delivery:
                 stderr=subprocess.STDOUT,
             )
         tail = "\n".join(log.read_text(encoding="utf-8", errors="replace").splitlines()[-12:])
-        print(tail)
+        say(tail)
         if result.returncode != 0:
             raise DeliveryError(EXIT_INSTALL, f"espansr refresh failed; log: {log}")
 
@@ -693,17 +711,17 @@ class Delivery:
                 self.reinstall()
             evidence = self.verify() if self.install else ["reinstall skipped (--no-install)"]
         except DeliveryError as exc:
-            print(f"\nDELIVERY STOPPED (exit {exc.code}): {exc}", flush=True)
+            say(f"\nDELIVERY STOPPED (exit {exc.code}): {exc}", flush=True)
             return exc.code
         merged = self._git("rev-parse", "--short", "HEAD").stdout.strip()
-        print("\nDELIVERY SUMMARY")
-        print(f"  pull request: {self.pr_url or '#' + str(self.pr_number)}")
-        print(f"  merged to main: {merged}")
+        say("\nDELIVERY SUMMARY")
+        say(f"  pull request: {self.pr_url or '#' + str(self.pr_number)}")
+        say(f"  merged to main: {merged}")
         for line in evidence:
-            print(f"  {line}")
-        print("  commands run:")
+            say(f"  {line}")
+        say("  commands run:")
         for command in self.commands:
-            print(f"    {command}")
+            say(f"    {command}")
         return 0
 
 
@@ -730,12 +748,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--checks-timeout-minutes", type=float, default=45)
     args = parser.parse_args(argv)
     # Installer output can hold characters a Windows console code page lacks;
-    # replace them rather than crash after the merge.
+    # replace them rather than crash after the merge (say() covers direct stage calls).
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(errors="replace")
     if not shutil.which("gh"):
-        print("DELIVERY STOPPED (exit 2): the GitHub CLI (gh) is not on PATH")
+        say("DELIVERY STOPPED (exit 2): the GitHub CLI (gh) is not on PATH")
         return EXIT_PREFLIGHT
     delivery = Delivery(
         branch=args.branch,

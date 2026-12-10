@@ -5,7 +5,9 @@ the real orchestration without touching git remotes, GitHub, or Espanso.
 """
 
 import importlib.util
+import io
 import json
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -315,6 +317,64 @@ def test_commit_message_and_pr_body_reach_git_and_gh_as_utf8(live_dir, monkeypat
     assert _delivery(reading, message=message, body=body).deliver() == 0
     assert read["commit"].decode("utf-8").replace("\r\n", "\n") == message
     assert read["pr"].decode("utf-8").replace("\r\n", "\n") == body
+
+
+def _cp1252_console():
+    """stdout as Windows Python opens redirected output without PYTHONUTF8.
+
+    surrogateescape covers only lone surrogates: U+FFFD or a check mark still raises.
+    """
+    return io.TextIOWrapper(io.BytesIO(), encoding="cp1252", errors="surrogateescape")
+
+
+@pytest.mark.parametrize("refresh_exit", [0, 1], ids=["installed", "refresh-failed"])
+def test_reinstall_called_directly_prints_the_refresh_log_on_a_cp1252_console(
+    live_dir, tmp_path, monkeypatch, refresh_exit
+):
+    """A script that calls the stages itself, not main(), still learns how reinstall ended.
+
+    The installer writes an ellipsis in the console code page, which the UTF-8
+    read of the refresh log turns into U+FFFD, and a check mark: cp1252 has
+    neither. Printing them raised UnicodeEncodeError after Espansr was
+    installed, so the caller never got the stage's result or exit code.
+    """
+    console = _cp1252_console()
+    monkeypatch.setattr(deliver.sys, "stdout", console)
+    monkeypatch.setattr(deliver.tempfile, "gettempdir", lambda: str(tmp_path))
+    runner = FakeRunner(live_dir)
+
+    def installer(argv, cwd=None, **kwargs):
+        if argv[1:] == ["-m", "espansr", "refresh"]:  # the child writes the log file itself
+            log = kwargs["stdout"].fileno()
+            os.write(log, "Reinstalling espansr via install.ps1\u2026\r\n".encode("cp1252"))
+            os.write(log, "[ok]   synced \u2713\r\n".encode("utf-8"))
+            return subprocess.CompletedProcess(argv, refresh_exit)
+        return runner(argv, cwd=cwd, **kwargs)
+
+    delivery = _delivery(installer)
+    if refresh_exit:
+        with pytest.raises(deliver.DeliveryError) as stopped:
+            delivery.reinstall()
+        assert stopped.value.code == deliver.EXIT_INSTALL
+    else:
+        delivery.reinstall()
+    console.flush()
+    shown = console.buffer.getvalue().decode("cp1252")
+    assert "$ py -m espansr refresh" in shown
+    assert "Reinstalling espansr via install.ps1?" in shown
+    assert "[ok]   synced ?" in shown
+
+
+def test_deliver_called_directly_reports_a_stop_reason_cp1252_cannot_encode(live_dir, monkeypatch):
+    """The stop reason prints with "?" for what cp1252 lacks, and its exit code comes back."""
+    console = _cp1252_console()
+    monkeypatch.setattr(deliver.sys, "stdout", console)
+    runner = FakeRunner(live_dir, overrides={"-m espansr doctor": (1, "[fail] Espanso \u2717")})
+    assert _delivery(runner).deliver() == deliver.EXIT_VERIFY
+    console.flush()
+    shown = console.buffer.getvalue().decode("cp1252")
+    assert "DELIVERY STOPPED (exit 8): espansr doctor reported a failure" in shown
+    assert "[fail] Espanso ?" in shown
 
 
 # ── Catching up with origin/main never stashes other work (real Git) ────────
