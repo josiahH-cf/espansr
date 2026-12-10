@@ -2940,6 +2940,37 @@ def test_bundled_template_builder_template_contract():
     assert content.endswith(INLINE_CONTEXT_FOOTER)
 
 
+def test_bundled_template_builder_fits_commands_to_their_role():
+    """:template-builder sizes commands by role; a technical limit shapes only a later pass."""
+    lines = _bundled("template_builder.json")["content"].splitlines()
+    rules, reuse, output = (
+        lines.index(heading) for heading in ("## Rules", "## Draft or reuse", "## Output")
+    )
+
+    # No fixed length or size limit: the role decides what a command and its result need.
+    fit = lines.index(
+        "- Fit each command to its role. There is no fixed length or size limit on a command "
+        "or on what it produces; keep it generic and easy to maintain without trimming what "
+        "the role needs."
+    )
+    assert rules < fit < reuse
+    # A clipboard, Espansr or Espanso limit lets the first pass through; then the command is
+    # fitted or the tool extended, and the limit is named.
+    assert lines[fit + 1] == (
+        "- If a technical limit gets in the way, for example the clipboard, Espansr or Espanso "
+        "cannot carry the full text, let the first pass through as it is, then fit the command "
+        "or extend the tool to what the role needs, and say which limit applied."
+    )
+    # Only the assistant's own commentary stays brief; a draft is as long as its role needs.
+    commentary = lines.index(
+        "Keep your own commentary brief and concrete; a template draft is as long as its role "
+        "needs."
+    )
+    assert commentary > output
+    assert "- Keep the result generic, minimal, and easy to maintain." not in lines
+    assert "Keep the output brief and concrete." not in lines
+
+
 def test_bundled_work_merge_template_contract():
     """:work-merge sanitizes, verifies, then merges and pushes only when the state is safe."""
     data = _bundled("work_merge.json")
