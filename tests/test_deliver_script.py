@@ -320,8 +320,11 @@ def test_commit_message_and_pr_body_reach_git_and_gh_as_utf8(live_dir, monkeypat
 
 
 def _cp1252_console():
-    """stdout as Windows Python opens redirected output when PYTHONUTF8 is not set."""
-    return io.TextIOWrapper(io.BytesIO(), encoding="cp1252", errors="strict")
+    """stdout as Windows Python opens redirected output without PYTHONUTF8.
+
+    surrogateescape covers only lone surrogates: U+FFFD or a check mark still raises.
+    """
+    return io.TextIOWrapper(io.BytesIO(), encoding="cp1252", errors="surrogateescape")
 
 
 @pytest.mark.parametrize("refresh_exit", [0, 1], ids=["installed", "refresh-failed"])
