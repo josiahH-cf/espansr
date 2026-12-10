@@ -27,6 +27,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `:dense-plan` writes a dense plan for an implementation, goal, outcome, or
+  step-by-step guide, falsifies it, and after your agreement reviews it
+  adversarially into a copy-ready plan to follow or hand to an agent.
+
 - `:simplest-thing` carries out a minimal authorized change or action, checks
   the real outcome with representative data, and revises and retests if needed.
 

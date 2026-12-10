@@ -47,7 +47,14 @@ COMMAND_GROUPS = (
         "carry-context",
         "Carry context & hand off",
         "Preserve what matters and prepare another session or model to do the next work.",
-        ("context-reset", "meta", "human-litmus", "feature-handoff", "feature-clarification"),
+        (
+            "context-reset",
+            "meta",
+            "human-litmus",
+            "feature-handoff",
+            "feature-clarification",
+            "dense-plan",
+        ),
         ("fresh-model-verification",),
     ),
     CommandGroup(
@@ -56,6 +63,7 @@ COMMAND_GROUPS = (
         "Turn rough thoughts or meeting notes into clear goals and ready feature specifications.",
         (
             "goal-refinement",
+            "dense-plan",
             "project-clarity",
             "feature-clarification",
             "feature-handoff",
@@ -241,6 +249,10 @@ _CUES = {
     "one_shot": (
         "One shot",
         "You want a request planned, built, verified, reviewed, and delivered without questions.",
+    ),
+    "dense-plan": (
+        "Write a dense plan",
+        "You want a tested, reviewed plan to follow yourself or hand to an agent.",
     ),
     "simplest-thing": (
         "Make the smallest viable change",

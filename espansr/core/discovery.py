@@ -155,6 +155,10 @@ PROMPT_SECTIONS: Tuple[HelpSection, ...] = (
                 "restore a feature recent changes broke as a stable forward fix with a guard",
             ),
             (
+                ":dense-plan",
+                "write a dense, falsified, reviewed plan to follow or hand to an agent",
+            ),
+            (
                 ":one-shot",
                 "plan, build, verify, review, document, and deliver a request in one pass",
             ),

@@ -33,6 +33,7 @@ NOTES = (
     ("dot_night", ":dot-night", "dot-night-review", {"personal-programs"}),
     ("riff", ":riff", "idea-riff", {"clarify-specs"}),
     ("simplest_thing", ":simplest-thing", "simplest-thing", {"keep-moving"}),
+    ("dense_plan", ":dense-plan", "dense-plan", {"clarify-specs", "carry-context"}),
     ("falsify", ":falsify", "skeptical-debate", {"research-challenge"}),
 )
 
@@ -333,6 +334,26 @@ def test_simplest_thing_performs_and_retests_authorized_work_against_the_outcome
         "Don't stage a failure when the first pass works.",
         "report exactly what remains unverified",
         "any correction and retest, and known limitations",
+    )
+
+
+def test_dense_plan_plans_falsifies_and_reviews_after_agreement_without_executing():
+    assert_instructions(
+        "dense_plan",
+        "an implementation, a goal to carry out, an outcome to reach, or a process to follow",
+        "follow the plan or hand it to an agent to execute",
+        "Do not execute it, start the work, or switch the session into a planning mode.",
+        "in one batch with a recommended answer for each",
+        "the check that proves it worked, and what to do if it fails",
+        "ending with an independent adversarial review of the finished work against this plan",
+        "what an executor with no prior context needs",
+        "Before showing the plan, attack it.",
+        "a simpler route to the same outcome",
+        "Do not invent facts to make the plan look stronger",
+        "Ask the user to agree or adjust it, and revise until they agree.",
+        "Once the plan is agreed, review it adversarially as a fresh executor",
+        "without changing the agreed outcome or scope",
+        "one copy-ready block",
     )
 
 
