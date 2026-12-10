@@ -32,7 +32,7 @@ quick help (`espansr.core.discovery`), so the surfaces cannot drift; run
 
 <!-- BEGIN generated note list: run `python scripts/sync_discovery.py --apply` after changing templates -->
 - Agent feature prompts: `:project-init-llm`, `:feature`, `:clarify-features`, `:cb-transcript-feature`
-- Project and maintenance prompts: `:goal`, `:clarity`, `:troubleshoot`, `:failure-replay`, `:fix-this`, `:bring-back-feature`, `:one-shot`, `:agent-orchestrator`, `:continue`, `:unblock`, `:verify`, `:simplest-thing`, `:oa-stability-check`, `:dot-stability`, `:core-behaviors`, `:adversary-review`, `:litmus`, `:canary-runner`, `:feedback`, `:docs-qa`, `:work-merge`, `:repo-reconcile`, `:prune`, `:dedupe`, `:test-speed`, `:friction`, `:journey`, `:user-journey`
+- Project and maintenance prompts: `:goal`, `:clarity`, `:troubleshoot`, `:failure-replay`, `:fix-this`, `:bring-back-feature`, `:dense-plan`, `:one-shot`, `:agent-orchestrator`, `:continue`, `:unblock`, `:verify`, `:simplest-thing`, `:oa-stability-check`, `:dot-stability`, `:core-behaviors`, `:adversary-review`, `:litmus`, `:canary-runner`, `:feedback`, `:docs-qa`, `:work-merge`, `:repo-reconcile`, `:prune`, `:dedupe`, `:test-speed`, `:friction`, `:journey`, `:user-journey`
 - Personal program prompts: `:dot-morning`, `:dot-night`, `:finance-review`, `:project-personal-growth`, `:project-systems`, `:project-decision-helper`
 - Git helpers: `:git-yolo-sh`, `:git-rebase-sh`, `:git-branch-sh`, `:git-yolo-ps`, `:git-rebase-ps`, `:git-branch-ps`
 - Explanation, research, and analysis prompts: `:q&a`, `:explain`, `:show-me`, `:annotate`, `:tldr`, `:riff`, `:visual`, `:sample`, `:reality-max`, `:reality-min`, `:gaps`, `:falsify`, `:meta`, `:right-tool`, `:stabilize`, `:context`, `:template-builder`, `:reverse-engineer`, `:sanitize`, `:research`, `:article-dive`, `:audit`, `:html-help-doc`, `:playbook`, `:ui-ux-audit`, `:cb-agenda`, `:cb-sync`
@@ -349,6 +349,16 @@ deploy step; elsewhere the finished result itself is the deliverable. Project
 instructions and permissions take precedence, it never force-pushes, bypasses
 protections, or merges failing checks, and it reports blockers instead of
 asking or guessing.
+
+Use `:dense-plan` when you want a plan rather than the work itself: for an
+implementation, a goal to carry out, an outcome, or a step-by-step guide. It
+drafts a dense plan with numbered steps, each with a check and a failure
+response, plus risks, verification, and a handoff for an executor with no
+prior context. It then pressure-tests the draft and revises it. Once you agree,
+it reviews the agreed plan adversarially as a fresh executor would follow it
+and returns one copy-ready plan you can follow yourself or hand to an agent. It
+never carries out the plan or switches the session into a planning mode;
+`:one-shot` is the note that also does the work.
 
 Use `:agent-orchestrator` for a request that spans multiple specs or sessions.
 Add the request, its authorized stage, and any exact parent or worker settings
