@@ -215,8 +215,8 @@ _CUES = {
         "Integrate relevant work, align main and prune confirmed obsolete owned work.",
     ),
     "dot-morning-review": (
-        "Review the day",
-        "Review calendars, Console and tasks, then start suitable background work.",
+        "Resume AI agents",
+        "Continue at the last confirmed Project and task, or ask for the day's rundown.",
     ),
     "dot-night-review": (
         "Prepare tomorrow",
