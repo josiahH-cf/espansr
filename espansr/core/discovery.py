@@ -232,7 +232,7 @@ PROMPT_SECTIONS: Tuple[HelpSection, ...] = (
         (
             (
                 ":dot-morning",
-                "review the day by Project and start requested work",
+                "resume one Project and task at a time, or review the day on request",
             ),
             (
                 ":dot-night",

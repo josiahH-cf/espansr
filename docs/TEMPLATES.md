@@ -611,17 +611,22 @@ their required confirmations.
 
 ## Dot Morning and Night
 
-`:dot-morning` opens the existing OA Day review and uses its frame, calendar,
-current Todoist tasks, Project records and original work receipts for the day's
-rundown. It shows what is underway, what is blocked and the next viable action
-for each relevant Project. A rundown leaves task and execution state alone.
+`:dot-morning` resumes AI agents at the last confirmed Project and task in the
+existing OA Day review. It takes one Project and one task at a time and asks the
+user to confirm each task before moving on. Confirming saves the position and
+starts no work. On request it gives the day's rundown from the review's frame,
+calendar, current Todoist tasks, Project records and original work receipts: what
+is underway, what is blocked and the next viable action for each relevant
+Project. A rundown leaves task and execution state alone.
 When the user requests work, Dot resolves the exact Project and task from the
 conversation and current records, reads back any settled Project context edit,
 and sends the bound request through the existing work owner.
 
 `:dot-night` looks ahead at tomorrow, prepares what can be done now, reschedules
 flexible tasks where settled intent establishes a date and leaves preparation
-recoverable in existing owning records. Its invocation authorizes supported
+recoverable in existing owning records. When the user agrees, it saves the next
+Project and task as the position the morning resumes from; otherwise it gives
+them inline and says they were not saved. Its invocation authorizes supported
 preparation and eligible work. Both prompts retain freshness, omissions, real
 deadlines, recurring-task meaning, read-only calendars and original work
 identities. For settled changes, follow the Day review owner's standing and
