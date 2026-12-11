@@ -228,6 +228,7 @@ def cmd_setup(args) -> int:
     """
     from espansr.core.templates import (
         TemplateManager,
+        describe_skipped_preserved,
         preserved_starters,
         private_template_triggers,
         starter_trigger_is_kept,
@@ -268,6 +269,8 @@ def cmd_setup(args) -> int:
             if result.skipped_invalid:
                 print(fail("Invalid local starter. Check espansr starters before refreshing."))
             return 1
+        for line in describe_skipped_preserved(report):
+            print(line)
         projected = True
 
     copied = 0
@@ -467,6 +470,8 @@ def cmd_setup(args) -> int:
 
 def _print_bundled_report(report, verbose: bool = False) -> None:
     """Print a human-readable bundled-template drift report."""
+    from espansr.core.templates import describe_skipped_preserved
+
     status_lines = {
         "up_to_date": "up to date",
         "missing_local": "missing locally",
@@ -487,6 +492,8 @@ def _print_bundled_report(report, verbose: bool = False) -> None:
 
     if report.preserved:
         print(f"Bundled starters selected for preservation: {len(report.preserved)}")
+    for line in describe_skipped_preserved(report):
+        print(line)
     if report.unbundled:
         print("Your own templates (not bundled), preserved:")
         for path in report.unbundled:
@@ -501,7 +508,12 @@ def cmd_sync_bundled(args) -> int:
         build_bundled_template_report,
     )
 
-    apply = getattr(args, "apply", False) if args else False
+    adopt = list(getattr(args, "adopt", None) or []) if args else []
+    if adopt and getattr(args, "check", False):
+        print(fail("--adopt applies the bundled version; it cannot be combined with --check"))
+        return 2
+    # Adopting a preserved starter's skipped update is an apply the user asked for by name.
+    apply = (getattr(args, "apply", False) if args else False) or bool(adopt)
     dry_run = getattr(args, "dry_run", False) if args else False
     force = getattr(args, "force", False) if args else False
     verbose = getattr(args, "verbose", False) if args else False
@@ -514,6 +526,7 @@ def cmd_sync_bundled(args) -> int:
     report = build_bundled_template_report(
         templates_dir=templates_dir,
         bundled_dir=_get_bundled_dir(),
+        adopt=adopt,
     )
 
     if report.errors:
@@ -543,10 +556,18 @@ def cmd_sync_bundled(args) -> int:
         print(ok("Bundled templates are already in sync."))
         return 0
 
+    adopting = {
+        entry.filename
+        for entry in report.entries
+        if entry.filename in report.adopted and entry.status == "changed_local"
+    }
+
     if not dry_run and (templates_dir / "_meta/capabilities.json").exists():
         from espansr.core.catalog_update import project_catalog
 
-        report, result = project_catalog(_get_bundled_dir(), templates_dir, force=force)
+        report, result = project_catalog(
+            _get_bundled_dir(), templates_dir, force=force, adopt=adopt
+        )
         if report.errors:
             for error in report.errors:
                 print(fail(error))
@@ -581,6 +602,22 @@ def cmd_sync_bundled(args) -> int:
         for entry in result.skipped_invalid:
             print(f"  {entry.filename}")
         return 1
+
+    if adopt and not dry_run:
+        for name in sorted(set(adopt)):
+            if name not in adopting:
+                print(f"{name} already matches the bundled version; nothing to adopt.")
+                continue
+            print(
+                ok(
+                    f"Adopted the bundled {name}. Your previous copy is in "
+                    f"{templates_dir / '_versions' / Path(name).stem}. It stays in "
+                    "preserved-starters.json, so later bundled updates to it are skipped "
+                    "and reported again."
+                )
+            )
+        if adopting:
+            print("Run espansr publish to update Espanso with it.")
 
     return 0
 
@@ -2461,6 +2498,15 @@ def _build_parser() -> argparse.ArgumentParser:
             action="store_true",
             default=False,
             help="Print per-template bundled starter details",
+        )
+        command_parser.add_argument(
+            "--adopt",
+            action="append",
+            metavar="FILE",
+            help=(
+                "Apply the skipped bundled update to this preserved starter (for example "
+                "finance_review.json) after backing up your copy; repeatable. It stays preserved."
+            ),
         )
 
     publish_parser = subparsers.add_parser(

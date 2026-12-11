@@ -8,6 +8,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Releases never rewrite a starter listed in `preserved-starters.json`. Setup,
+  refresh, publish and `espansr starters` skip it and report the bundled
+  update they skipped: file, digests, changed fields, the skipped bundled file
+  and the command that applies it. `espansr starters --adopt FILE` applies it
+  when you decide to, after a byte-exact backup, and keeps the file preserved.
+  The capability catalog still qualifies, recording that copy as `preserved`,
+  so the rest of the release installs, and `scripts/deliver.py` reports a
+  skipped preserved starter instead of failing verification. Before this, a
+  differing preserved starter blocked the whole managed update.
+
 - `:template-builder` fits each command to its role, with no fixed length or
   size limit on the command or what it produces. When the clipboard, Espansr or
   Espanso cannot carry the full text, it lets the first pass through, then fits

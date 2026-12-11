@@ -27,8 +27,9 @@ PASSING = json.dumps([{"name": "ci (3.12)", "bucket": "pass"}])
 class FakeRunner:
     """Scripted stand-in for subprocess: records argv, answers by substring."""
 
-    def __init__(self, live_dir: Path, overrides=None, status=None, matches=None):
+    def __init__(self, live_dir: Path, overrides=None, status=None, matches=None, preserved=None):
         self.calls: list[list[str]] = []
+        self.preserved = preserved
         self.overrides = overrides or {}
         self.live_dir = live_dir
         template = json.loads((ROOT / TEMPLATE).read_text(encoding="utf-8"))
@@ -64,6 +65,8 @@ class FakeRunner:
             return 0, "[ok]   Validation: all templates valid\n" + deliver.INDEPENDENT_LINE, ""
         if "get_templates_dir" in key:
             state = {"templates_dir": str(self.live_dir), "matches": self.matches}
+            if self.preserved is not None:
+                state["preserved"] = self.preserved
             return 0, json.dumps(state), ""
         if key.startswith("git rev-parse --short"):
             return 0, "abc1234\n", ""
@@ -280,6 +283,94 @@ def test_verify_detects_an_installed_copy_that_differs_from_main(live_dir):
     (live_dir / Path(TEMPLATE).name).write_text('{"content": "stale"}', encoding="utf-8")
     runner = FakeRunner(live_dir)
     assert _delivery(runner).deliver() == deliver.EXIT_VERIFY
+
+
+def test_verify_reports_a_preserved_starter_it_skipped_instead_of_failing(live_dir, capsys):
+    """Decided 2026-12-11: the user's own copy stays; delivery reports main's skipped version."""
+    mine = live_dir / Path(TEMPLATE).name
+    mine.write_text('{"content": "my own version", "trigger": ":one-shot"}', encoding="utf-8")
+    before = mine.read_bytes()
+    runner = FakeRunner(
+        live_dir, matches={":one-shot": "my own version"}, preserved=[Path(TEMPLATE).name]
+    )
+
+    assert _delivery(runner).deliver() == 0
+
+    assert mine.read_bytes() == before
+    out = capsys.readouterr().out
+    assert (
+        f"skipped {TEMPLATE}: the installed copy is the user's own (preserved-starters.json), "
+        "so main's version was not installed. Apply it only when the user says so: "
+        "espansr starters --adopt one_shot.json"
+    ) in out
+    assert "installed copies and Espanso expansions match main" not in out
+
+
+@pytest.mark.parametrize("case", ["another-file-preserved", "preserved-but-missing"])
+def test_verify_still_fails_a_differing_copy_that_is_not_a_preserved_one(live_dir, case):
+    copy = live_dir / Path(TEMPLATE).name
+    if case == "preserved-but-missing":
+        copy.unlink()  # a missing starter is seeded, never preserved
+        preserved = [copy.name]
+    else:
+        copy.write_text('{"content": "stale"}', encoding="utf-8")
+        preserved = ["other.json"]
+    runner = FakeRunner(live_dir, preserved=preserved)
+    assert _delivery(runner).deliver() == deliver.EXIT_VERIFY
+
+
+def test_installed_state_script_names_the_live_preserved_starters(tmp_path, monkeypatch, capsys):
+    import espansr.core.config as config
+    import espansr.integrations.espanso as espanso
+
+    live, match = tmp_path / "templates", tmp_path / "match"
+    live.mkdir()
+    match.mkdir()
+    (live / "one_shot.json").write_text(
+        '{"name": "One", "content": "mine", "trigger": ":one-shot"}', encoding="utf-8"
+    )
+    (tmp_path / "preserved-starters.json").write_text(
+        '["one_shot.json", "absent.json"]', encoding="utf-8"
+    )
+    (match / "espansr.yml").write_text(
+        "matches:\n  - trigger: ':one-shot'\n    replace: mine\n", encoding="utf-8"
+    )
+    monkeypatch.setattr(config, "get_templates_dir", lambda: live)
+    monkeypatch.setattr(espanso, "get_match_dir", lambda: match)
+
+    exec(compile(deliver.INSTALLED_STATE_SCRIPT, "<installed-state>", "exec"), {})
+
+    assert json.loads(capsys.readouterr().out) == {
+        "templates_dir": str(live),
+        "matches": {":one-shot": "mine"},
+        "preserved": ["one_shot.json"],
+    }
+
+
+def test_the_summary_carries_the_refresh_report_of_skipped_preserved_starters(
+    live_dir, capsys, tmp_path, monkeypatch
+):
+    monkeypatch.setattr(deliver.tempfile, "gettempdir", lambda: str(tmp_path))
+    report = [
+        "Kept 1 preserved starter(s) as they are (preserved-starters.json); their bundled "
+        "update was skipped:",
+        "  finance_review.json: bundled 0123456789ab differs from yours ba9876543210 in: content",
+        "    skipped bundled version: C:\\checkout\\templates\\finance_review.json",
+        "    to apply it, backing yours up first: espansr starters --adopt finance_review.json",
+    ]
+    fake = FakeRunner(live_dir)
+
+    def runner(argv, cwd=None, **kwargs):
+        if argv[1:4] == ["-m", "espansr", "refresh"]:
+            kwargs["stdout"].write("\n".join(["Templates: ok", *report, *["more"] * 20]) + "\n")
+        return fake(argv, cwd=cwd, **kwargs)
+
+    assert _delivery(runner).deliver() == 0
+
+    out = capsys.readouterr().out
+    summary = out[out.index("DELIVERY SUMMARY") :]
+    assert "\n".join(f"  {line}" for line in report) in summary
+    assert deliver.skipped_preserved_report(["Templates: ok", "  indented", "Done"]) == []
 
 
 def test_failed_reinstall_stops_with_its_own_exit_code(live_dir):

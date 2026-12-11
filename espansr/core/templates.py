@@ -5,12 +5,13 @@ Templates are stored as individual JSON files in the templates directory.
 Version history is stored in _versions/ subdirectory.
 """
 
+import hashlib
 import json
 import re
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, Generator, List, Literal, NamedTuple, Optional
+from typing import Any, Collection, Dict, Generator, List, Literal, NamedTuple, Optional
 
 from espansr.core.atomic import atomic_copy, atomic_write_json
 from espansr.core.config import get_config, get_templates_dir
@@ -911,6 +912,29 @@ class BundledTemplateStatus:
 
 
 @dataclass
+class PreservedStarterChange:
+    """A bundled starter update skipped because the live copy is a preserved starter.
+
+    Listing a filename in ``preserved-starters.json`` marks the live copy as the
+    user's own. Updates skip it and report the bundled version they did not
+    install, so the user can apply it later with ``espansr starters --adopt``.
+    Only names, paths, digests and changed field names are kept: the user's
+    copy may hold private values, so its text never enters a report.
+    """
+
+    filename: str
+    bundled_path: Path
+    local_path: Path
+    bundled_sha256: str
+    local_sha256: str
+    fields: List[str] = field(default_factory=list)
+
+    @property
+    def adopt_command(self) -> str:
+        return f"espansr starters --adopt {self.filename}"
+
+
+@dataclass
 class BundledTemplateReport:
     """Drift report between bundled templates and the local live store."""
 
@@ -919,6 +943,10 @@ class BundledTemplateReport:
     unbundled: List[Path] = field(default_factory=list)
     errors: List[str] = field(default_factory=list)
     preserved: list[str] = field(default_factory=list)
+    # Bundled updates skipped because the live copy is a preserved starter.
+    skipped_preserved: List[PreservedStarterChange] = field(default_factory=list)
+    # Preserved starters whose bundled version this run applies (the user asked).
+    adopted: list[str] = field(default_factory=list)
 
     def has_drift(self) -> bool:
         """Return True when bundled templates differ from the local store."""
@@ -1119,14 +1147,67 @@ def get_bundled_template_paths(bundled_dir: Optional[Path] = None) -> Dict[str, 
     return {path.name: path for path in sorted(root.glob("*.json"))}
 
 
+def _preserved_starter_change(
+    filename: str, bundled_path: Path, local_path: Path
+) -> Optional[PreservedStarterChange]:
+    """The bundled update a preserved starter skips, or None when there is none to report."""
+    try:
+        bundled_raw = bundled_path.read_bytes()
+        local_raw = local_path.read_bytes()
+        bundled_obj = _load_template_object(bundled_path)
+        local_obj = _load_template_object(local_path)
+    except (OSError, ValueError):
+        return None  # an unreadable file is reported by its own check, never replaced
+    if _normalize_template_object(bundled_obj) == _normalize_template_object(local_obj):
+        return None
+    fields = sorted(
+        key
+        for key in set(bundled_obj) | set(local_obj)
+        if _normalize_template_object({"value": bundled_obj.get(key)})
+        != _normalize_template_object({"value": local_obj.get(key)})
+    )
+    return PreservedStarterChange(
+        filename=filename,
+        bundled_path=bundled_path,
+        local_path=local_path,
+        bundled_sha256=hashlib.sha256(bundled_raw).hexdigest(),
+        local_sha256=hashlib.sha256(local_raw).hexdigest(),
+        fields=fields,
+    )
+
+
+def describe_skipped_preserved(report: BundledTemplateReport) -> List[str]:
+    """Report lines for each bundled update skipped for a preserved starter, and how to apply it."""
+    if not report.skipped_preserved:
+        return []
+    lines = [
+        f"Kept {len(report.skipped_preserved)} preserved starter(s) as they are "
+        "(preserved-starters.json); their bundled update was skipped:"
+    ]
+    for change in report.skipped_preserved:
+        changed = ", ".join(change.fields) or "formatting"
+        lines += [
+            f"  {change.filename}: bundled {change.bundled_sha256[:12]} differs from yours "
+            f"{change.local_sha256[:12]} in: {changed}",
+            f"    skipped bundled version: {change.bundled_path}",
+            f"    to apply it, backing yours up first: {change.adopt_command}",
+        ]
+    return lines
+
+
 def build_bundled_template_report(
     templates_dir: Optional[Path] = None,
     bundled_dir: Optional[Path] = None,
+    adopt: Collection[str] = (),
 ) -> BundledTemplateReport:
     """Compare bundled templates with the local live template store.
 
     Only top-level JSON files are compared because bundled starter templates are
-    seeded into the root of the live templates directory.
+    seeded into the root of the live templates directory. A preserved starter
+    is never reconciled: a bundled version that differs from it is reported in
+    ``skipped_preserved``. Filenames in *adopt* are preserved starters the user
+    asked to update; this report updates them like any changed starter, and they
+    stay listed in ``preserved-starters.json``.
     """
     local_root = templates_dir or get_templates_dir()
     bundled_paths = get_bundled_template_paths(bundled_dir)
@@ -1138,12 +1219,28 @@ def build_bundled_template_report(
     except ValueError as exc:
         return BundledTemplateReport(errors=[str(exc)])
 
+    private = {name for name, path in local_paths.items() if is_kept_private(path)}
+    adopt_errors = []
+    for name in sorted(set(adopt)):
+        if name not in preserved:
+            adopt_errors.append(
+                f"Cannot adopt {name}: it is not a live starter listed in preserved-starters.json."
+            )
+        elif name not in bundled_paths:
+            adopt_errors.append(f"Cannot adopt {name}: no bundled starter has that filename.")
+        elif name in private:
+            adopt_errors.append(
+                f"Cannot adopt {name}: your copy is marked Local only, and the bundled version "
+                "would share it. Edit your copy instead."
+            )
+    if adopt_errors:
+        return BundledTemplateReport(errors=adopt_errors, preserved=sorted(preserved))
+    adopted = set(adopt)
+
     local_trigger_owners = _collect_local_trigger_owners(local_paths)
     # Keep selected live starters and private templates outside reconciliation.
     # A private template owns its trigger even when it was moved into a folder.
-    kept_local = set(preserved) | {
-        name for name, path in local_paths.items() if is_kept_private(path)
-    }
+    kept_local = (set(preserved) - adopted) | private
     kept_triggers = {
         trigger
         for trigger, owners in local_trigger_owners.items()
@@ -1156,9 +1253,13 @@ def build_bundled_template_report(
         for old_filename in _RENAMED_BUNDLED_TEMPLATE_FILES.get(filename, ())
     }
 
-    report = BundledTemplateReport(preserved=sorted(preserved))
+    report = BundledTemplateReport(preserved=sorted(preserved), adopted=sorted(adopted))
     for filename, bundled_path in bundled_paths.items():
         if filename in kept_local:
+            if filename in preserved and filename not in private:
+                change = _preserved_starter_change(filename, bundled_path, local_paths[filename])
+                if change is not None:
+                    report.skipped_preserved.append(change)
             continue
         local_path = local_root / filename
         try:
@@ -1344,6 +1445,13 @@ def apply_bundled_template_report(
                 if existing is None:
                     result.skipped_invalid.append(entry)
                     continue
+                if entry.filename in report.adopted:
+                    # The user's own copy: keep its exact bytes, not only its fields.
+                    if not manager.backup_raw_file(
+                        entry.local_path, label="preserved-before-adopting-bundled"
+                    ):
+                        result.skipped_invalid.append(entry)
+                        continue
                 manager.create_version(existing, note="Backup before bundled sync")
                 atomic_copy(entry.bundled_path, entry.local_path)
             result.updated += 1
@@ -1414,23 +1522,29 @@ def sync_bundled_templates_to_live(
     bundled_dir: Optional[Path] = None,
     dry_run: bool = False,
     force_invalid_local: bool = False,
+    adopt: Collection[str] = (),
 ) -> tuple[BundledTemplateReport, BundledTemplateApplyResult]:
     """Apply bundled template updates to the live template store.
 
     Missing bundled templates are copied into the live store. Bundled-matching
     local templates that differ are versioned before being replaced. Invalid
-    local JSON is skipped unless ``force_invalid_local`` is set.
+    local JSON is skipped unless ``force_invalid_local`` is set. Preserved
+    starters are skipped and reported, except those named in *adopt*.
     """
     local_root = templates_dir or get_templates_dir()
     if not dry_run and (local_root / "_meta/capabilities.json").exists():
         from espansr.core.catalog_update import project_catalog
 
         return project_catalog(
-            bundled_dir or get_bundled_templates_dir(), local_root, force=force_invalid_local
+            bundled_dir or get_bundled_templates_dir(),
+            local_root,
+            force=force_invalid_local,
+            adopt=adopt,
         )
     report = build_bundled_template_report(
         templates_dir=local_root,
         bundled_dir=bundled_dir,
+        adopt=adopt,
     )
     result = apply_bundled_template_report(
         report,

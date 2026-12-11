@@ -46,6 +46,7 @@ espansr starters --verbose           # show per-template drift details
 espansr starters --apply             # copy/update bundled templates into the live store
 espansr starters --apply --dry-run   # preview bundled updates without writing
 espansr starters --apply --force     # back up and replace invalid bundled-matching local JSON
+espansr starters --adopt FILE        # apply a skipped update to a preserved starter you choose
 ```
 
 Behavior:
@@ -66,7 +67,21 @@ byte-for-byte intact, including if a later release renames or retires a starter.
 Missing files still seed normally. Remove a filename to resume bundled updates
 for it. This setting affects starter reconciliation only. Sharing preferences,
 Espanso expansions, and local command discovery keep their existing behavior.
-A retained customization can still cause a capability catalog parity warning.
+
+A release never rewrites a preserved starter: setup, refresh, publish and
+`starters --apply` skip it and report the bundled update they skipped. The
+report names the file, the bundled and installed SHA-256 prefixes, the
+top-level fields that differ, the skipped bundled file and the command that
+applies it. It never prints either copy's text. `espansr starters` lists the
+same report at any time and does not count it as drift. When you decide to
+take the update, run `espansr starters --adopt FILE`. It first copies your file
+byte for byte to `_versions/<name>/preserved-before-adopting-bundled-*.json`,
+then installs the bundled version with any other pending starter update. The
+file stays in `preserved-starters.json`, so later releases skip it and report
+again. Run `espansr publish` afterwards to update Espanso. A copy you marked
+Local only is never adopted. The capability catalog still qualifies and records
+a preserved copy that differs from its bundled version as installed
+`preserved`.
 
 ### `espansr pull`
 
@@ -591,7 +606,7 @@ espansr --version
 - **`--force-shim`** — Available on `setup`. Overwrites a non-symlink file that blocks the command shim path.
 - **`--no-push`** — Available on `sync`. Pulls and reinstalls without committing or pushing local changes.
 - **Auto-pull** — `doctor`, `list`, `validate`, and `gui` first pull the configured template remote when `remote.auto_pull` is on (the default). A failed pull is logged and never blocks the command.
-- **Exit codes** — `starters` exits 1 when it finds drift (without `--apply`) or when `--apply` skipped invalid local JSON, and 2 when the report has errors or `--force` is given without `--apply`. `import DIR` exits 0 whenever at least one file imported, 1 only when every file failed or the path does not exist. `validate` exits 1 on errors, `doctor` exits 1 on any failed check, `status` exits 1 when no Espanso config directory is found, `setup` exits 1 when Espanso is present and the publish or a generated file failed, `sync` exits 1 when a conflict, a failed stash restore, a failed commit, or a git timeout stops the run, `configure-remote-desktop` exits 1 when `default.yml` cannot be read or written and 2 when two mode flags are combined or `--restore-delay` is invalid, and `check-output` uses 0/1/2/3 as described above.
+- **Exit codes** — `starters` exits 1 when it finds drift (without `--apply`) or when `--apply` skipped invalid local JSON, and 2 when the report has errors (including an `--adopt` file that is not a live preserved starter with a bundled version), `--force` is given without `--apply`, or `--adopt` is combined with `--check`. `import DIR` exits 0 whenever at least one file imported, 1 only when every file failed or the path does not exist. `validate` exits 1 on errors, `doctor` exits 1 on any failed check, `status` exits 1 when no Espanso config directory is found, `setup` exits 1 when Espanso is present and the publish or a generated file failed, `sync` exits 1 when a conflict, a failed stash restore, a failed commit, or a git timeout stops the run, `configure-remote-desktop` exits 1 when `default.yml` cannot be read or written and 2 when two mode flags are combined or `--restore-delay` is invalid, and `check-output` uses 0/1/2/3 as described above.
 - **Console encoding** — output never crashes on characters the console cannot encode; they print as replacement characters instead.
 - **Credential masking** — remote URLs that embed credentials are printed as `scheme://user:***@host`; the stored URL is unchanged.
 - **Colored output** — CLI output uses colors when connected to a TTY. Respects the `NO_COLOR` environment variable.

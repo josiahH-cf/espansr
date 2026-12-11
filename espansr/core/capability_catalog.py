@@ -18,7 +18,7 @@ from typing import Any
 
 from espansr.core.atomic import atomic_copy, atomic_write_bytes, exclusive_file_lock
 from espansr.core.capabilities import effective_capability_id
-from espansr.core.templates import Template, is_kept_private
+from espansr.core.templates import Template, is_kept_private, preserved_starters
 from espansr.core.workflows import WORKFLOWS_SUBDIR, validate_manifest_data
 
 INTERFACE = "espansr-capability-catalog-v1"
@@ -27,6 +27,10 @@ SCHEMA_VERSION = 1
 PUBLICATION_PATH = Path("_meta/capabilities.json")
 _VARIABLE = re.compile(r"\{\{\s*([A-Za-z0-9_.-]+)\s*\}\}")
 _REVISION = re.compile(r"[0-9a-f]{40,64}\Z")
+# Installed projections a qualified publication accepts. "preserved" is a live
+# starter the user listed in preserved-starters.json: updates skip it, so it may
+# differ from its canonical definition. Its installed hashes name the user's copy.
+QUALIFYING_INSTALLED = frozenset({"equal", "preserved"})
 _ROUTE_KINDS = {"instruction-skill", "native-tool", "browser-interaction", "other"}
 _SECRET = re.compile(
     r"(?:[a-z][a-z0-9+.-]*://[^\s/:@]+:[^\s/@]+@|"
@@ -208,6 +212,12 @@ def build_catalog(
     # Local-only definitions (marked in the source or in the installed copy) are
     # private like installed-only ones: no entry, metadata or bytes; only counted.
     local_only, private_capabilities = _local_only_definitions(source_root, installed_root)
+    preserved: set = set()
+    if installed_root is not None:
+        try:
+            preserved = set(preserved_starters(installed_root))
+        except ValueError:
+            preserved = set()  # an unreadable policy preserves nothing here: drift stays drift
     entries = []
     paths = [
         (p, "template") for p in sorted(source_root.glob("*.json")) if p.name not in local_only
@@ -307,6 +317,14 @@ def build_catalog(
             if projected_paths and relative in projected_paths:
                 installed = projected_paths[relative]
             entry["installed"] = _projection(installed, raw, data)
+            if (
+                kind == "template"
+                and relative in preserved
+                and relative not in (projected_paths or {})
+                and entry["installed"]["status"] == "drift"
+            ):
+                # The user's own copy stays installed; the update to it was skipped.
+                entry["installed"]["status"] = "preserved"
             entry["errors"] = []
             entry["usable"] = True
         except (OSError, ValueError, UnicodeError, TypeError, KeyError, AttributeError):
@@ -364,7 +382,7 @@ def build_catalog(
     qualified = (
         valid
         and installed_root is not None
-        and all(e["installed"]["status"] == "equal" for e in entries)
+        and all(e["installed"]["status"] in QUALIFYING_INSTALLED for e in entries)
     )
     catalog = {
         "interface": INTERFACE,
