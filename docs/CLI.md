@@ -317,8 +317,11 @@ To switch to a verified release checkout, run
 It requires the exact commit and a clean Git working tree. A successful
 reinstall records that checkout for future refreshes. Use
 `python scripts/deliver.py --install-from-release ...` to select the pull
-request's exact squash-merge commit in the documented delivery loop. Keep
-the checkout available while it is the recorded install root.
+request's exact squash-merge commit in the documented delivery loop. When
+that pull request was merged somewhere else, rerunning the same command
+fast-forwards `main` without pushing and reinstalls from `main`'s full
+commit, which contains the merge. Keep the checkout available while it is
+the recorded install root.
 
 ### `espansr sync`
 

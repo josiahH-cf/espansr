@@ -15,6 +15,12 @@ Run it from the repository root on ``main`` (the branch is created) or on the
 named branch (rerun after a fix). The first line of the message file is the
 commit subject and the pull request title; the merge subject adds ``(#N)``.
 
+A rerun after the pull request was merged somewhere else (another machine
+pushed and merged it, or an earlier run merged it and stopped later) resumes
+there: when GitHub main or the local main already holds this change, it only
+fetches, fast-forwards main, reinstalls and verifies. It never pushes, opens
+or merges a pull request again.
+
 Exit codes: 0 delivered; 2 preflight; 3 local checks; 4 push or pull request;
 5 CI; 6 merge; 7 reinstall; 8 verification.
 """
@@ -242,6 +248,10 @@ class Delivery:
         self.commands: list[str] = []
         self.pr_number: int | None = None
         self.pr_url = ""
+        # Set when main already holds this change (merged elsewhere): (commit, PR number).
+        self.merged: tuple[str, int] | None = None
+        # The full commit a resumed run reinstalls from (main after the fast-forward).
+        self.install_commit = ""
 
     # ── helpers ──────────────────────────────────────────────────────────────
 
@@ -375,6 +385,75 @@ class Delivery:
             names.update((diff.stdout or b"").decode("utf-8", "surrogateescape").split("\0"))
         return sorted(name for name in names if name and name not in self.paths)
 
+    def _patch_id(self, *revisions: str, paths: Sequence[str] | None = None) -> str | None:
+        """A stable ID of the lines a diff adds and removes ("" for no change, None if unread).
+
+        Zero context lines, so the ID ignores line numbers and the lines around
+        each change: the same change keeps its ID after main moved around it.
+        One revision compares the working tree with it.
+        """
+        pathspec = [f":(literal){path}" for path in paths] if paths is not None else []
+        diff = self._git(
+            *("diff", "-U0", "--no-color", "--no-ext-diff", "--no-renames", "--binary"),
+            *revisions,
+            "--",
+            *pathspec,
+            text=False,
+        )
+        if diff.returncode != 0:
+            return None
+        if not (diff.stdout or b"").strip():
+            return ""
+        result = self._git("patch-id", "--stable", input=diff.stdout, text=False)
+        fields = (result.stdout or b"").split()
+        return fields[0].decode() if result.returncode == 0 and fields else None
+
+    def _merged_elsewhere(self) -> tuple[str, int] | None:
+        """The squash merge on GitHub main (or the local main) that already holds this change.
+
+        Read only. A merge counts when its subject is this subject plus
+        ``(#N)``, the form this script's merge and GitHub's squash button give
+        it, and it changes exactly the listed paths. While this checkout still
+        holds the change (committed on the branch or not), the merge must
+        change those paths in the same way, so an older merge with the same
+        subject, or a follow-up fix made after the merge, is never mistaken
+        for it. Anything unreadable counts as not merged.
+        """
+        base = self._git("merge-base", "HEAD", "refs/remotes/origin/main")
+        if base.returncode != 0 or not base.stdout.strip():
+            return None
+        ours = self._patch_id(base.stdout.strip(), paths=self.paths)
+        if ours is None:
+            return None
+        log = self._git(
+            *("log", "--ignore-missing", "--max-count=200", "--format=%H %s"),
+            *("refs/remotes/origin/main", "refs/heads/main", "--"),
+        )
+        if log.returncode != 0:
+            return None
+        squash = re.compile(re.escape(self.subject) + r" \(#([1-9][0-9]*)\)")
+        for line in (log.stdout or "").splitlines():
+            commit, _, subject = line.partition(" ")
+            found = squash.fullmatch(subject)
+            if not found:
+                continue
+            touched = self._git(
+                "diff", "--name-only", "--no-renames", "-z", f"{commit}^1", commit, text=False
+            )
+            names = (touched.stdout or b"").decode("utf-8", "surrogateescape").split("\0")
+            if touched.returncode != 0 or {name for name in names if name} != set(self.paths):
+                continue
+            if ours and self._patch_id(f"{commit}^1", commit, paths=self.paths) != ours:
+                continue
+            return commit, int(found.group(1))
+        return None
+
+    def _pull_request_url(self, number: int) -> str:
+        """Pull request *number*'s GitHub address, from origin's URL (never its credentials)."""
+        url = self._git("remote", "get-url", "origin").stdout or ""
+        found = re.search(r"github\.com[:/]+([\w.-]+)/([\w.-]+?)(?:\.git)?/*\s*$", url)
+        return f"https://github.com/{found[1]}/{found[2]}/pull/{number}" if found else ""
+
     # ── stages ───────────────────────────────────────────────────────────────
 
     def preflight(self) -> None:
@@ -394,6 +473,21 @@ class Delivery:
                 EXIT_PREFLIGHT, f"run from main or {self.branch}; currently on {current}"
             )
         self._must(self._git("fetch", "--prune", "origin"), EXIT_PREFLIGHT, "git fetch")
+        self.merged = self._merged_elsewhere()
+        if self.merged:
+            commit, number = self.merged
+            then = (
+                "then Espansr is reinstalled and verified"
+                if self.install
+                else "and nothing is reinstalled (--no-install)"
+            )
+            say(
+                f"\nRESUMING: main already has this change as {commit[:12]} "
+                f'"{self.subject} (#{number})", merged elsewhere. Nothing is pushed, opened '
+                f"or merged: main is fast-forwarded, {then}.\n",
+                flush=True,
+            )
+            return
 
         status = self._git("status", "--porcelain", "--untracked-files=all").stdout
         changed = {line[3:].strip().strip('"').split(" -> ")[-1] for line in status.splitlines()}
@@ -616,9 +710,61 @@ class Delivery:
         self._git("push", "origin", "--delete", self.branch)
         self._git("branch", "-D", self.branch)
 
+    def catch_up(self) -> None:
+        """Resume after a merge done elsewhere: bring main up to it, push nothing.
+
+        The fetch already ran in preflight. Main is fast-forwarded to
+        origin/main and must then contain the merge. The local branch is
+        deleted only when main contains it or it holds exactly the merged
+        change, so another session's commits on it are never lost. The remote
+        branch is left as it is: deleting it would be a push.
+        """
+        commit, number = self.merged
+        self.pr_number = number
+        self.pr_url = self._pull_request_url(number)
+        current = self._git("rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
+        if current != "main":
+            self._must(self._git("switch", "main"), EXIT_MERGE, "git switch main")
+        self._must(
+            self._git("merge", "--ff-only", "refs/remotes/origin/main"),
+            EXIT_MERGE,
+            "fast-forwarding main to origin/main (nothing was pushed)",
+        )
+        if self._git("merge-base", "--is-ancestor", commit, "HEAD").returncode != 0:
+            raise DeliveryError(
+                EXIT_MERGE, f"main does not contain the merge {commit} after the fast-forward"
+            )
+        branch_ref = f"refs/heads/{self.branch}"
+        if self._git("rev-parse", "--verify", "--quiet", branch_ref).returncode == 0:
+            contained = self._git("merge-base", "--is-ancestor", branch_ref, "HEAD").returncode
+            base = self._git("merge-base", branch_ref, commit).stdout.strip()
+            mine = self._patch_id(base, branch_ref) if base else None
+            if contained == 0 or (mine and mine == self._patch_id(f"{commit}^1", commit)):
+                self._git("branch", "-D", self.branch)
+            else:
+                say(
+                    f"Kept the local branch {self.branch}: its commits are not exactly the merged "
+                    "change. Delete it yourself once nothing on it is needed.",
+                    flush=True,
+                )
+        self.install_commit = self._must(
+            self._git("rev-parse", "HEAD"), EXIT_MERGE, "git rev-parse HEAD"
+        ).stdout.strip()
+        if self.install_commit != commit:
+            say(
+                f"main is at {self.install_commit[:12]}, which contains the merge {commit[:12]} "
+                f"of #{number} and later commits; Espansr is reinstalled from main as it is now.",
+                flush=True,
+            )
+
     def reinstall(self) -> None:
         command = [self.python, "-m", "espansr", "refresh"]
-        if self.install_from_release:
+        if self.install_from_release and self.install_commit:
+            # A resumed run reinstalls from main as fast-forwarded; it contains the merge.
+            if not re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", self.install_commit):
+                raise DeliveryError(EXIT_INSTALL, "main's commit is not a full commit ID")
+            command.extend(["--from-checkout", self.install_commit])
+        elif self.install_from_release:
             merged = self._must(
                 self._run(
                     [
@@ -703,10 +849,13 @@ class Delivery:
     def deliver(self) -> int:
         try:
             self.preflight()
-            self.local_checks()
-            self.publish()
-            self.wait_for_ci()
-            self.merge()
+            if self.merged:
+                self.catch_up()
+            else:
+                self.local_checks()
+                self.publish()
+                self.wait_for_ci()
+                self.merge()
             if self.install:
                 self.reinstall()
             evidence = self.verify() if self.install else ["reinstall skipped (--no-install)"]
@@ -715,6 +864,11 @@ class Delivery:
             return exc.code
         merged = self._git("rev-parse", "--short", "HEAD").stdout.strip()
         say("\nDELIVERY SUMMARY")
+        if self.merged:
+            say(
+                f"  resumed: the pull request was merged elsewhere as {self.merged[0][:12]}; "
+                "this run pushed nothing and opened or merged no pull request"
+            )
         say(f"  pull request: {self.pr_url or '#' + str(self.pr_number)}")
         say(f"  merged to main: {merged}")
         for line in evidence:
@@ -743,7 +897,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     install_group.add_argument(
         "--install-from-release",
         action="store_true",
-        help="reinstall from this clean checkout at the PR's full merge commit and record it",
+        help=(
+            "reinstall from this clean checkout at the PR's full merge commit and record it "
+            "(after a merge done elsewhere: at main's fast-forwarded commit, which contains it)"
+        ),
     )
     parser.add_argument("--checks-timeout-minutes", type=float, default=45)
     args = parser.parse_args(argv)
