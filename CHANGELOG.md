@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Espansr recommendations surface Template Builder for searches about creating
+  a reusable prompt or revising an existing prompt template.
+
 - The OA stability shortcuts now collect Windows-first restart evidence,
   paired host/guest capacity samples, and destination checks for schedules
   across downtime. Conflicting owner and client evidence stays visible.

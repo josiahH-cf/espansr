@@ -81,6 +81,21 @@ def test_search_navigate_research_in_html_surfaces_html_help_doc():
     )
 
 
+@pytest.mark.parametrize("text", ("create a reusable prompt", "revise an existing prompt template"))
+def test_search_reusable_prompt_authoring_surfaces_template_builder(text):
+    assert _top_trigger(_bundled_entries(), {"text": text}) == ":template-builder"
+
+
+def test_search_create_a_prompt_keeps_template_builder_among_top_choices():
+    from espansr.core.recommend import RecommendationQuery, recommend
+
+    ranked = [
+        result.entry.trigger
+        for result in recommend(_bundled_entries(), RecommendationQuery("create a prompt"))
+    ]
+    assert ":template-builder" in ranked[:3], ranked[:5]
+
+
 def test_search_rough_intent_to_handoff_surfaces_feature():
     entries = _bundled_entries()
     assert (
