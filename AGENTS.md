@@ -59,7 +59,7 @@ Running `:template-builder`, or any request to add or change a prompt note, foll
    ```
 
    List every file you changed. The script commits only those paths, runs `pytest`, `ruff`, `black`, and the discovery check in a clean worktree with the repository's `.venv`, pushes, opens a pull request, waits for CI, squash-merges as `<subject> (#N)`, reinstalls with `espansr refresh`, and verifies with `espansr doctor` and installed-copy parity. End the commit message with your client's attribution lines.
-6. **Recover.** When it stops, it prints the stage and exit code (2 preflight, 3 local checks, 4 push or pull request, 5 CI, 6 merge, 7 reinstall, 8 verification). Fix the cause and rerun the same command; it resumes on the branch. After two failed attempts at the same stage, report the blocker with the output.
+6. **Recover.** When it stops, it prints the stage and exit code (2 preflight, 3 local checks, 4 push or pull request, 5 CI, 6 merge, 7 reinstall, 8 verification). Fix the cause and rerun the same command; it resumes on the branch. When the pull request was already merged somewhere else (another machine pushed and merged it, or an earlier run merged and then stopped), the same command resumes after the merge: it fetches, fast-forwards `main`, reinstalls and verifies, and pushes nothing. After two failed attempts at the same stage, report the blocker with the output.
 7. **Report and continue.** Say briefly what changed, then give the pull request, the merge commit, the exact commands, the delivery summary's evidence, and anything unverified. Then ask for the next change.
 
 House rules for this loop:

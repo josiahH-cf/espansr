@@ -32,6 +32,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `scripts/deliver.py` resumes after a merge done elsewhere. When GitHub
+  `main` or the local `main` already holds the change (same subject plus
+  `(#N)`, the same paths, the same lines), a rerun fetches, fast-forwards
+  `main`, reinstalls and verifies, says so, and pushes nothing. Other runs
+  deliver as before.
+
 - `:dense-plan` writes a dense plan for an implementation, goal, outcome, or
   step-by-step guide, falsifies it, and after your agreement reviews it
   adversarially into a copy-ready plan to follow or hand to an agent.

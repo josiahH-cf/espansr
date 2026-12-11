@@ -564,3 +564,240 @@ def test_a_delivery_with_nothing_else_uncommitted_still_catches_up(checkout):
     assert _git(repo, "merge-base", "--is-ancestor", "origin/main", "HEAD") == ""
     assert _git(repo, "log", "-1", "--format=%s") == "feat: shared v2"
     assert (repo / "README.md").is_file()
+
+
+# ── Resuming after a merge done elsewhere (real Git) ─────────────────────────
+
+SHARED = "templates/shared.json"
+RESUMED = ["CHANGELOG.md", SHARED]
+RESUME_MESSAGE = "feat: shared v2\n\nWhy it matters.\n"
+
+
+def _shared(content: str) -> str:
+    return json.dumps({"name": "Shared", "content": content, "trigger": ":shared"})
+
+
+def _commit_all(repo: Path, message: str) -> str:
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", message)
+    return _git(repo, "rev-parse", "HEAD")
+
+
+@pytest.fixture()
+def elsewhere(tmp_path, monkeypatch):
+    """A release checkout stopped on its branch, and a second clone that merged the change.
+
+    As on 2026-12-10: Windows committed the change and could not push, so a
+    WSL clone pushed, waited for CI and squash-merged it as "<subject> (#7)".
+    """
+    for key in ("GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME"):
+        monkeypatch.setenv(key, "espansr test")
+    for key in ("GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"):
+        monkeypatch.setenv(key, "test@example.invalid")
+    bare, repo, other = tmp_path / "origin.git", tmp_path / "release", tmp_path / "other"
+    _git(tmp_path, "init", "-q", "--bare", "-b", "main", str(bare))
+    _git(tmp_path, "clone", "-q", str(bare), str(repo))
+    (repo / "templates").mkdir()
+    (repo / SHARED).write_text(_shared("v1"), encoding="utf-8")
+    (repo / "CHANGELOG.md").write_text("## [Unreleased]\n\n- older entry\n", encoding="utf-8")
+    _commit_all(repo, "base")
+    _git(repo, "push", "-q", "origin", "HEAD:main")
+    _git(repo, "switch", "-q", "-c", "agent/feat-shared")
+    (repo / SHARED).write_text(_shared("v2"), encoding="utf-8")
+    (repo / "CHANGELOG.md").write_text(
+        "## [Unreleased]\n\n- shared v2\n- older entry\n", encoding="utf-8"
+    )
+    branch_commit = _commit_all(repo, RESUME_MESSAGE.splitlines()[0])
+    _git(tmp_path, "clone", "-q", str(bare), str(other))
+    _git(other, "fetch", "-q", str(repo), "agent/feat-shared")
+    _git(other, "merge", "-q", "--squash", "FETCH_HEAD")
+    merge = _commit_all(other, "feat: shared v2 (#7)")
+    _git(other, "push", "-q", "origin", "HEAD:main")
+    live = tmp_path / "live"
+    live.mkdir()
+    (live / "shared.json").write_text(_shared("v2"), encoding="utf-8")
+    monkeypatch.setattr(deliver, "ROOT", repo)
+    monkeypatch.setattr(deliver.tempfile, "gettempdir", lambda: str(tmp_path))
+    return {
+        "bare": bare,
+        "repo": repo,
+        "other": other,
+        "live": live,
+        "merge": merge,
+        "branch_commit": branch_commit,
+    }
+
+
+def _resume_delivery(env, **overrides):
+    """deliver.py on the release checkout: real Git, a signed-out gh, a fake Espansr."""
+    calls = []
+
+    def runner(argv, cwd=None, **kwargs):
+        calls.append(" ".join(argv))
+        if argv[0] == "git":
+            return deliver.run(argv, cwd=env["repo"], **kwargs)
+        if argv[0] == "gh":  # Windows on 2026-12-10: no GitHub sign-in
+            return subprocess.CompletedProcess(argv, 4, stdout="", stderr="gh auth login")
+        if argv[1:4] == ["-m", "espansr", "refresh"]:
+            return subprocess.CompletedProcess(argv, 0)
+        if argv[1:] == ["-m", "espansr", "doctor"]:
+            out = "[ok]   all good\n" + deliver.INDEPENDENT_LINE
+            return subprocess.CompletedProcess(argv, 0, stdout=out, stderr="")
+        if argv[1] == "-c":
+            state = {"templates_dir": str(env["live"]), "matches": {":shared": "v2"}}
+            return subprocess.CompletedProcess(argv, 0, stdout=json.dumps(state), stderr="")
+        raise AssertionError(f"unexpected command: {argv}")
+
+    options = {
+        "branch": "agent/feat-shared",
+        "message": RESUME_MESSAGE,
+        "body": None,
+        "paths": RESUMED,
+        "runner": runner,
+        "python": "py",
+        "is_windows": True,
+        "sleep": lambda _: None,
+    }
+    options.update(overrides)
+    return deliver.Delivery(**options), calls
+
+
+def _origin_refs(bare: Path) -> str:
+    return _git(bare, "for-each-ref", "--format=%(refname) %(objectname)")
+
+
+def _never_published(calls: list[str]) -> None:
+    for fragment in ("git push", "gh ", "git commit", "git rebase", "-m pytest", "stash"):
+        assert not [c for c in calls if fragment in c], fragment
+
+
+@pytest.mark.parametrize("from_release", [True, False], ids=["install-from-release", "refresh"])
+def test_a_rerun_after_a_merge_done_elsewhere_resumes_without_pushing(
+    elsewhere, capsys, from_release
+):
+    env = elsewhere
+    before = _origin_refs(env["bare"])
+    delivery, calls = _resume_delivery(env, install_from_release=from_release)
+
+    assert delivery.deliver() == 0
+
+    _never_published(calls)
+    assert _origin_refs(env["bare"]) == before
+    repo = env["repo"]
+    assert _git(repo, "branch", "--show-current") == "main"
+    assert _git(repo, "rev-parse", "HEAD") == env["merge"] == _git(repo, "rev-parse", "origin/main")
+    assert _git(repo, "branch", "--list", "agent/feat-shared") == ""  # exactly the merged change
+    refresh = [c for c in calls if "-m espansr refresh" in c]
+    expected = f"py -m espansr refresh --from-checkout {env['merge']}"
+    assert refresh == [expected if from_release else "py -m espansr refresh"]
+    order = ["git fetch --prune origin", "git merge --ff-only", "espansr refresh", "espansr doctor"]
+    positions = [next(i for i, c in enumerate(calls) if step in c) for step in order]
+    assert positions == sorted(positions)
+    out = capsys.readouterr().out
+    assert f'RESUMING: main already has this change as {env["merge"][:12]}' in out
+    assert "resumed: the pull request was merged elsewhere" in out
+    assert "this run pushed nothing and opened or merged no pull request" in out
+    assert "pull request: #7" in out
+    assert f"installed copies and Espanso expansions match main: {SHARED}" in out
+
+
+def test_a_rerun_on_a_main_that_already_has_the_merge_reinstalls_and_verifies(elsewhere, capsys):
+    """An earlier run merged, pulled and then stopped at reinstall (exit 7)."""
+    env = elsewhere
+    repo = env["repo"]
+    _git(repo, "switch", "-q", "main")
+    _git(repo, "pull", "-q", "--ff-only", "origin", "main")
+    _git(repo, "branch", "-q", "-D", "agent/feat-shared")
+    delivery, calls = _resume_delivery(env, install_from_release=True)
+
+    assert delivery.deliver() == 0
+
+    _never_published(calls)
+    assert f"py -m espansr refresh --from-checkout {env['merge']}" in calls
+    assert "espansr doctor" in " ".join(calls)
+    assert "RESUMING" in capsys.readouterr().out
+
+
+def test_a_resume_installs_main_as_it_is_now_when_main_moved_past_the_merge(elsewhere, capsys):
+    env = elsewhere
+    other = env["other"]
+    (other / "CHANGELOG.md").write_text(
+        "## [Unreleased]\n\n- a later change\n- shared v2\n- older entry\n", encoding="utf-8"
+    )
+    later = _commit_all(other, "docs: a later change (#8)")
+    _git(other, "push", "-q", "origin", "HEAD:main")
+    delivery, calls = _resume_delivery(env, install_from_release=True)
+
+    assert delivery.deliver() == 0
+
+    _never_published(calls)
+    assert _git(env["repo"], "rev-parse", "HEAD") == later
+    assert f"py -m espansr refresh --from-checkout {later}" in calls
+    out = capsys.readouterr().out
+    assert f"which contains the merge {env['merge'][:12]} of #7 and later commits" in out
+
+
+def test_another_sessions_commit_on_the_branch_keeps_the_branch(elsewhere, capsys):
+    env = elsewhere
+    repo = env["repo"]
+    (repo / "notes.txt").write_text("another session's work\n", encoding="utf-8")
+    theirs = _commit_all(repo, "wip: another session")
+    delivery, calls = _resume_delivery(env)
+
+    assert delivery.deliver() == 0
+
+    _never_published(calls)
+    assert _git(repo, "rev-parse", "agent/feat-shared") == theirs
+    assert "Kept the local branch agent/feat-shared" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("shape", ["older-same-subject", "follow-up-fix"])
+def test_a_change_main_does_not_hold_yet_is_delivered_as_before(elsewhere, shape):
+    """Same subject on main is not enough: main must hold this very change."""
+    env = elsewhere
+    repo = env["repo"]
+    if shape == "older-same-subject":
+        # The squash merge on main changed shared.json differently: v1 -> v1b.
+        other = env["other"]
+        _git(other, "reset", "-q", "--hard", "HEAD~1")
+        (other / SHARED).write_text(_shared("v1b"), encoding="utf-8")
+        (other / "CHANGELOG.md").write_text(
+            "## [Unreleased]\n\n- shared v1b\n- older entry\n", encoding="utf-8"
+        )
+        _commit_all(other, "feat: shared v2 (#3)")
+        _git(other, "push", "-q", "--force", "origin", "HEAD:main")
+    else:
+        # Merged elsewhere, then a fix was made here that main does not have yet.
+        (repo / SHARED).write_text(_shared("v2 fixed"), encoding="utf-8")
+    delivery, calls = _resume_delivery(env)
+
+    if shape == "older-same-subject":
+        with pytest.raises(deliver.DeliveryError, match="rebase onto origin/main did not complete"):
+            delivery.preflight()  # the ordinary path: it conflicts with main's v1b
+    else:
+        delivery.preflight()
+        assert _git(repo, "log", "-1", "--format=%s") == "feat: shared v2"
+        assert _git(repo, "show", "HEAD:" + SHARED) == _shared("v2 fixed")
+        assert _git(repo, "merge-base", "--is-ancestor", env["merge"], "HEAD") == ""
+
+    assert delivery.merged is None
+    assert any(c.startswith("git commit") or c.startswith("git rebase") for c in calls)
+    assert not [c for c in calls if c.startswith(("git push", "gh "))]
+
+
+def test_a_resume_with_no_install_only_fast_forwards_and_keeps_other_work(elsewhere, capsys):
+    env = elsewhere
+    repo = env["repo"]
+    (repo / "scratch.txt").write_text("another session's draft\n", encoding="utf-8")
+    delivery, calls = _resume_delivery(env, install=False)
+
+    assert delivery.deliver() == 0
+
+    _never_published(calls)
+    assert not [c for c in calls if "-m espansr" in c]
+    assert _git(repo, "rev-parse", "HEAD") == env["merge"]
+    assert (repo / "scratch.txt").read_text(encoding="utf-8") == "another session's draft\n"
+    assert _git(repo, "status", "--porcelain") == "?? scratch.txt"
+    out = capsys.readouterr().out
+    assert "nothing is reinstalled (--no-install)" in out
+    assert "reinstall skipped (--no-install)" in out
