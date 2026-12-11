@@ -117,7 +117,9 @@ is re-evaluated per read, never stored as a permanent availability receipt.
 ## Publication and failure
 
 The managed update path qualifies the proposed installed definitions, including
-preserved starters, before promoting replacements. Bundled sync also projects
+preserved starters, before promoting replacements. It never replaces a starter
+listed in `preserved-starters.json`: that copy stays installed, and the update
+reports the bundled version it skipped. Bundled sync also projects
 source workflow files and preserves overwritten raw topology under
 `_versions/wf/`. Backups use short digest names for Windows path limits and
 compare existing bytes before reuse.
@@ -130,7 +132,12 @@ sorted compact UTF-8 JSON. This hash detects corruption, not authorship or
 authentication; trust remains with the existing source/install owner.
 
 `publish_catalog` replaces that file only if every canonical definition is
-valid and every installed projection is semantically equal. An invalid new
+valid and every installed projection is semantically equal or preserved.
+Installed status `preserved` marks a live starter listed in
+`preserved-starters.json` that differs from its canonical definition: its
+installed hashes name the user's copy, its source hashes name the bundled
+version the update skipped, and a reader accepts either digest as for any
+member. An invalid new
 definition, partial install, duplicate identity, broken workflow reference or
 drift leaves the last complete file untouched, unless that file still describes
 a template now marked local only, which withdraws it. A write failure also

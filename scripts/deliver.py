@@ -46,7 +46,13 @@ INSTALLED_STATE_SCRIPT = (
     "from espansr.integrations.espanso import get_match_dir\n"
     "data = yaml.safe_load((get_match_dir() / 'espansr.yml').read_text(encoding='utf-8'))\n"
     "matches = {m.get('trigger'): m.get('replace') for m in (data or {}).get('matches', [])}\n"
-    "print(json.dumps({'templates_dir': str(get_templates_dir()), 'matches': matches}))\n"
+    "try:\n"
+    "    from espansr.core.templates import preserved_starters\n"
+    "    preserved = sorted(preserved_starters(get_templates_dir()))\n"
+    "except Exception:\n"
+    "    preserved = []\n"
+    "print(json.dumps({'templates_dir': str(get_templates_dir()), 'matches': matches,"
+    " 'preserved': preserved}))\n"
 )
 
 EXIT_PREFLIGHT, EXIT_CHECKS, EXIT_PUBLISH, EXIT_CI, EXIT_MERGE, EXIT_INSTALL, EXIT_VERIFY = (
@@ -200,6 +206,19 @@ def run(argv: Sequence[str], *, cwd: Path = ROOT, **kwargs) -> subprocess.Comple
     return subprocess.run(list(argv), cwd=str(cwd), **kwargs)
 
 
+def skipped_preserved_report(lines: Sequence[str]) -> list[str]:
+    """The last report in refresh output of bundled updates skipped for preserved starters."""
+    found: list[str] = []
+    for index, line in enumerate(lines):
+        if line.startswith("Kept ") and "preserved starter(s)" in line:
+            found = [line]
+            for following in lines[index + 1 :]:
+                if not following.startswith("  "):
+                    break
+                found.append(following)
+    return found
+
+
 def project_python() -> str:
     """The repository virtualenv's Python (it carries CI's tool versions)."""
     for candidate in (ROOT / ".venv" / "Scripts" / "python.exe", ROOT / ".venv" / "bin" / "python"):
@@ -239,6 +258,8 @@ class Delivery:
         self.python = python or project_python()
         self.is_windows = is_windows
         self.sleep = sleep
+        # The refresh's report of bundled updates it skipped for preserved starters.
+        self.preserved_report: list[str] = []
         self.commands: list[str] = []
         self.pr_number: int | None = None
         self.pr_url = ""
@@ -648,10 +669,15 @@ class Delivery:
                 stdout=handle,
                 stderr=subprocess.STDOUT,
             )
-        tail = "\n".join(log.read_text(encoding="utf-8", errors="replace").splitlines()[-12:])
-        say(tail)
+        lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
+        say("\n".join(lines[-12:]))
         if result.returncode != 0:
             raise DeliveryError(EXIT_INSTALL, f"espansr refresh failed; log: {log}")
+        # The refresh's own report of updates it skipped for preserved starters
+        # belongs in the summary even when it scrolled out of the tail.
+        self.preserved_report = skipped_preserved_report(lines)
+        if self.preserved_report and self.preserved_report[0] not in lines[-12:]:
+            say("\n".join(self.preserved_report))
 
     def verify(self) -> list[str]:
         evidence = []
@@ -676,7 +702,10 @@ class Delivery:
             )
             live_dir = Path(installed["templates_dir"])
             matches = installed["matches"]
-            matched = []
+            # Live starters the user listed in preserved-starters.json are theirs: an
+            # update skips them, so main's version is reported, never forced in.
+            preserved = set(installed.get("preserved") or [])
+            matched, skipped = [], []
             for rel in templates:
                 source = ROOT / rel
                 if not source.is_file():
@@ -684,6 +713,9 @@ class Delivery:
                 expected = json.loads(source.read_text(encoding="utf-8"))
                 copy = live_dir / source.name
                 if not copy.is_file() or json.loads(copy.read_text(encoding="utf-8")) != expected:
+                    if source.name in preserved and copy.is_file():
+                        skipped.append(rel)
+                        continue
                     raise DeliveryError(EXIT_VERIFY, f"installed copy differs from main: {rel}")
                 trigger = expected.get("trigger")
                 if trigger and (
@@ -698,7 +730,16 @@ class Delivery:
                 evidence.append(
                     f"installed copies and Espanso expansions match main: {', '.join(matched)}"
                 )
-        return evidence
+            for rel in skipped:
+                name = Path(rel).name
+                line = (
+                    f"skipped {rel}: the installed copy is the user's own "
+                    "(preserved-starters.json), so main's version was not installed. Apply it "
+                    f"only when the user says so: espansr starters --adopt {name}"
+                )
+                say(line, flush=True)
+                evidence.append(line)
+        return evidence + self.preserved_report
 
     def deliver(self) -> int:
         try:

@@ -29,31 +29,146 @@ def installation(tmp_path):
     return source, live, previous
 
 
-def test_preserved_conflict_is_reported_before_changing_any_published_member(installation):
+def _sha(raw):
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _reader_accepts(live, publication):
+    """OA's cold-reader rule: each member's live bytes are its source or its recorded install."""
+    return all(
+        _sha((live / entry["path"]).read_bytes())
+        in {entry["source_byte_sha256"], entry["installed"]["byte_sha256"]}
+        for entry in publication["entries"]
+    )
+
+
+def test_a_managed_update_skips_a_preserved_starter_and_reports_the_change(installation):
+    """Decided 2026-12-11: a managed release skips any template marked as the user's own,
+    reports the change it skipped, and the user applies that change by saying so."""
     source, live, previous = installation
-    (live.parent / "preserved-starters.json").write_text('["second.json"]')
+    policy = live.parent / "preserved-starters.json"
+    policy.write_text('["second.json"]')
+    mine = (live / "second.json").read_bytes()
     put(source, "first", "improved")
     reviewed = put(source, "second", "reviewed merge")
     put(source, "third", "new definition")
 
     report, result = update.project_catalog(source, live)
-    assert report.errors and "second.json" in report.errors[0]
-    assert result.copied == result.updated == 0
-    assert json.loads((live / "first.json").read_bytes())["content"] == "Original first"
-    assert not (live / "third.json").exists()
-    assert read_publication(live) == previous
+
+    assert not report.errors
+    assert (live / "second.json").read_bytes() == mine  # never rewritten
+    assert (live / "first.json").read_bytes() == (source / "first.json").read_bytes()
+    assert (live / "third.json").read_bytes() == (source / "third.json").read_bytes()
+    assert result.updated == result.copied == 1  # the starters that are not preserved
+    [change] = report.skipped_preserved
+    assert (change.filename, change.bundled_path, change.local_path) == (
+        "second.json",
+        reviewed,
+        live / "second.json",
+    )
+    assert change.bundled_sha256 == _sha(reviewed.read_bytes())
+    assert change.local_sha256 == _sha(mine)
+    assert change.fields == ["content"]
+    lines = "\n".join(templates.describe_skipped_preserved(report))
+    for detail in (
+        "second.json: bundled " + change.bundled_sha256[:12],
+        "differs from yours " + change.local_sha256[:12] + " in: content",
+        f"skipped bundled version: {reviewed}",
+        "espansr starters --adopt second.json",
+    ):
+        assert detail in lines, detail
+    assert "reviewed merge" not in lines and "Original second" not in lines  # never the text
+
+    published = read_publication(live)
+    assert published["publication"] == "qualified" and published != previous
+    entry = next(e for e in published["entries"] if e["path"] == "second.json")
+    assert entry["installed"]["status"] == "preserved"
+    assert entry["installed"]["byte_sha256"] == change.local_sha256
+    assert entry["source_byte_sha256"] == change.bundled_sha256  # the skipped version, recorded
+    assert _reader_accepts(live, published)
     assert not (live / update.JOURNAL).exists()
 
-    # The operator adopts the reviewed edit on its own exact item. Its
-    # preservation policy survives that decision and all future installs.
-    shutil.copyfile(reviewed, live / reviewed.name)
+    # Every later update keeps skipping it and reporting the same change.
     report, result = update.project_catalog(source, live)
-    assert not report.errors
-    assert result.updated == result.copied == 1
+    assert not report.errors and result.updated == result.copied == 0
+    assert report.skipped_preserved == [change]
+    assert (live / "second.json").read_bytes() == mine
+
+    # The user says so: that exact change is applied after a byte-exact backup,
+    # and the starter stays preserved for every later release.
+    report, result = update.project_catalog(source, live, adopt=["second.json"])
+    assert not report.errors and result.updated == 1 and not report.skipped_preserved
+    assert (live / "second.json").read_bytes() == reviewed.read_bytes()
+    backups = sorted((live / "_versions" / "second").glob("preserved-before-adopting-bundled-*"))
+    assert [backup.read_bytes() for backup in backups] == [mine]
+    assert policy.read_text() == '["second.json"]'
     published = read_publication(live)
-    assert published["publication"] == "qualified"
-    assert published["coverage"]["templates"] == 3
-    assert (live.parent / "preserved-starters.json").read_text() == '["second.json"]'
+    entry = next(e for e in published["entries"] if e["path"] == "second.json")
+    assert entry["installed"]["status"] == "equal"
+    assert _reader_accepts(live, published)
+    adopted = (live / "second.json").read_bytes()
+    put(source, "second", "a later release")
+    report, _ = update.project_catalog(source, live)
+    assert [c.filename for c in report.skipped_preserved] == ["second.json"]
+    assert (live / "second.json").read_bytes() == adopted
+
+
+def test_only_the_preservation_policy_lets_a_differing_member_qualify(installation):
+    """The same difference is drift, and unqualified, unless the policy lists that file."""
+    source, live, _ = installation
+    put(live, "second", "hand edit")
+    policy = live.parent / "preserved-starters.json"
+    for text, status in (
+        (None, "drift"),
+        ("{", "drift"),
+        ('["first.json"]', "drift"),
+        ('["second.json"]', "preserved"),
+    ):
+        if text is not None:
+            policy.write_text(text)
+        catalog = update.build_catalog(source, live)
+        entry = next(e for e in catalog["entries"] if e["path"] == "second.json")
+        assert entry["installed"]["status"] == status, text
+        assert catalog["publication"] == ("qualified" if status == "preserved" else "unqualified")
+        if status == "drift":
+            assert "second.json" in str(update.qualification_error(catalog, "retained"))
+
+
+@pytest.mark.parametrize(
+    "name, error",
+    [
+        ("first.json", "not a live starter listed in preserved-starters.json"),
+        ("absent.json", "not a live starter listed in preserved-starters.json"),
+        ("mine.json", "no bundled starter has that filename"),
+    ],
+)
+def test_adopting_needs_a_preserved_starter_with_a_bundled_version(installation, name, error):
+    source, live, previous = installation
+    put(live, "mine", "my own prompt")
+    (live.parent / "preserved-starters.json").write_text('["second.json", "mine.json"]')
+    put(source, "second", "reviewed merge")
+    before = {path.name: path.read_bytes() for path in live.glob("*.json")}
+
+    report, result = update.project_catalog(source, live, adopt=[name])
+
+    assert any(error in message for message in report.errors) and result.updated == 0
+    assert {path.name: path.read_bytes() for path in live.glob("*.json")} == before
+    assert read_publication(live) == previous
+
+
+def test_a_local_only_preserved_starter_is_never_adopted(installation):
+    source, live, _ = installation
+    put(live, "second", "private copy", local_only=True)
+    (live.parent / "preserved-starters.json").write_text('["second.json"]')
+    mine = (live / "second.json").read_bytes()
+
+    report, _ = update.project_catalog(source, live, adopt=["second.json"])
+
+    assert "marked Local only" in report.errors[0]
+    assert (live / "second.json").read_bytes() == mine
+    report, _ = update.project_catalog(source, live)
+    assert not report.skipped_preserved  # private copies are never described
+    assert (live / "second.json").read_bytes() == mine
 
 
 def interrupt(source, live, monkeypatch):

@@ -10,6 +10,7 @@ from pathlib import Path
 from espansr.core.atomic import atomic_write_bytes, atomic_write_json, exclusive_file_lock
 from espansr.core.capability_catalog import (
     PUBLICATION_PATH,
+    QUALIFYING_INSTALLED,
     _definition_path,
     _publish_catalog,
     build_catalog,
@@ -153,17 +154,21 @@ def _validate_local_overlays(installed: Path, replacements: dict[str, Path], rep
         raise CatalogPreflightError("Invalid prospective trigger set. Check espansr validate.")
 
 
-def project_catalog(source: Path, installed: Path, *, force: bool = False):
+def project_catalog(source: Path, installed: Path, *, force: bool = False, adopt=()):
     """Preflight the intended files, commit one envelope, then retire superseded names.
 
     Initial/local-only installs can still expand their own templates while no
     shared generation qualifies. A healthy publication is never advanced
-    piecemeal for an update already known to be unqualified.
+    piecemeal for an update already known to be unqualified. Preserved
+    starters are never rewritten: the update skips them, publishes their
+    installed copies as ``preserved`` and lists the skipped change in the
+    report's ``skipped_preserved``. Filenames in *adopt* are preserved starters
+    the user asked to update in this run.
     """
     empty = BundledTemplateApplyResult()
     lock = _definition_path(installed, UPDATE.parent / "catalog-update.lock")
     with exclusive_file_lock(lock, timeout=10):
-        report = build_bundled_template_report(installed, source)
+        report = build_bundled_template_report(installed, source, adopt=adopt)
         if report.errors:
             return report, empty
         try:
@@ -240,7 +245,7 @@ def qualification_error(catalog: dict, publication_status: str) -> CatalogPrefli
     names = [
         entry["path"]
         for entry in catalog["entries"]
-        if not entry.get("usable") or entry["installed"].get("status") != "equal"
+        if not entry.get("usable") or entry["installed"].get("status") not in QUALIFYING_INSTALLED
     ]
     return CatalogPreflightError(
         "Catalog unqualified: "

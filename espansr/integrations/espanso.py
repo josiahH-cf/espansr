@@ -683,7 +683,11 @@ def _sync_bundled_templates_before_espanso(
     """Apply bundled template updates before writing Espanso output."""
     from espansr.core.catalog_update import project_catalog
     from espansr.core.config import get_templates_dir
-    from espansr.core.templates import get_bundled_templates_dir, sync_bundled_templates_to_live
+    from espansr.core.templates import (
+        describe_skipped_preserved,
+        get_bundled_templates_dir,
+        sync_bundled_templates_to_live,
+    )
 
     if dry_run:
         report, result = sync_bundled_templates_to_live(
@@ -699,6 +703,9 @@ def _sync_bundled_templates_before_espanso(
 
     if report.errors:
         return False
+
+    for line in describe_skipped_preserved(report):
+        print(line)
 
     if result.copied or result.updated or result.migrated or result.retired or result.forced:
         prefix = "[dry-run] " if dry_run else ""

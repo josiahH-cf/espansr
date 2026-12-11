@@ -786,6 +786,7 @@ espansr starters --apply --force
 - Renamed bundled starter files are migrated to their new filename when no custom trigger collision exists.
 - Your own templates that do not belong to the bundled starter set are preserved.
 - A live copy you marked **Local only** is yours: it is never updated, renamed, or retired, and a missing starter whose trigger it owns is not copied back. It is listed with the preserved local-only templates. Its trigger stays its own in any folder: move a private starter into `personal/` and setup, refresh and publish never seed the public starter beside it.
+- A starter listed in `preserved-starters.json` is never updated. A bundled update to it is reported, with the command that applies it when you choose: `espansr starters --adopt FILE` backs up your copy byte for byte and keeps it preserved.
 - Invalid local JSON is reported and skipped by default.
 - `--apply --force` backs up invalid bundled-matching local files under `_versions/` and then replaces them with the bundled copy.
 
