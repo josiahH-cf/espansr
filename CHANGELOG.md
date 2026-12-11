@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The OA stability shortcuts now collect Windows-first restart evidence,
+  paired host/guest capacity samples, and destination checks for schedules
+  across downtime. Conflicting owner and client evidence stays visible.
+
 - Releases never rewrite a starter listed in `preserved-starters.json`. Setup,
   refresh, publish and `espansr starters` skip it and report the bundled
   update they skipped: file, digests, changed fields, the skipped bundled file

@@ -254,3 +254,63 @@ def test_stability_check_requires_recovery_evidence_from_each_owner(note):
         "downstream effect",
     ):
         assert requirement in content
+
+
+def test_restart_evidence_precedes_wsl_and_preserves_a_paused_runner(note):
+    content = note["content"]
+    for requirement in (
+        "`LastBootUpTime`",
+        "registered logon trigger and offline recovery receipt",
+        "`wsl.exe --list --running` before opening Ubuntu or its share",
+        "Do not start an offline guest",
+        "first eligible sign-in",
+        "Recheck process identities and restart counts at the end",
+        "Preserve its Stop, pending changes, and original operation",
+    ):
+        assert requirement in content
+    assert content.index("**Windows-first restart evidence.**") < content.index(
+        "## Start with current evidence"
+    )
+
+
+def test_capacity_keeps_configuration_measurements_and_load_evidence_separate(note):
+    content = note["content"]
+    for requirement in (
+        "two timestamped pairs of Windows and already-running guest samples",
+        "configured WSL cap from usable guest memory",
+        "last verified, comparable baseline",
+        "Windows available memory and commit",
+        "paging activity, WSL VM working set, guest memory pressure and OOM evidence",
+        "Windows volume holding its VHDX",
+        "ordinary build load Unverified",
+    ):
+        assert requirement in content
+
+
+def test_schedules_reconcile_original_occurrences_and_verify_destination_effects(note):
+    content = note["content"]
+    for requirement in (
+        "last verified downstream effect and the first occurrence actually due after restart",
+        "occurrence ID, deadline and retry state",
+        "slot inside shutdown",
+        "another owner's lock",
+        "pending or failed effect",
+        "Reconcile the original occurrence by ID before any retry",
+        "backup's remote ref and manifest",
+        "Telemetry's served publication",
+    ):
+        assert requirement in content
+
+
+def test_conflicting_owner_and_client_evidence_stays_separate(note):
+    content = note["content"]
+    for requirement in (
+        "separate verdicts for a live retained Dot reply, tunnel readiness",
+        "loaded-source receipt, and the exact client's tool-list receipt",
+        "exact installed OA revision to its own portable gate receipt",
+        "registered Espansr publisher, cold reader, Console and retained Dot",
+        "Keep an open owner conflict visible even when current artifact bytes match",
+        "the exact evidence that owner needs to clear the failure",
+        "Return one Markdown table",
+    ):
+        assert requirement in content

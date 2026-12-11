@@ -663,6 +663,11 @@ recovery. It checks the qualified catalog digest, the actual effects of due
 jobs, and separate broker receipts for Dot, Codex and eligible interactive
 Claude Code sessions. A full check retains the two separate Claude canaries.
 
+After a reported restart, the check starts on Windows before touching WSL.
+It compares two paired host/guest capacity samples, tracks the first due
+occurrence and verified effect for each scheduled owner, and keeps tunnel,
+client, source, and catalog-owner evidence separate even when bytes match.
+
 ## Creating Templates
 
 Create templates with the GUI **New** and **Save** actions, by importing a JSON
