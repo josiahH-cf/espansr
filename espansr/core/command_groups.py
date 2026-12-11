@@ -24,14 +24,19 @@ COMMAND_GROUPS = (
     CommandGroup(
         "keep-moving",
         "Keep work moving",
-        "Resume unfinished work, resolve blockers, apply feedback, or answer recommendations.",
+        "Do a request end to end, coordinate workers, resume unfinished work, resolve blockers, "
+        "apply feedback, or answer recommendations.",
         (
+            "one_shot",
+            "simplest-thing",
+            "agent-orchestration",
             "continue",
             "unblock",
             "context-reset",
             "feedback-apply",
             "fix_this",
             "troubleshooting",
+            "feature-restoration",
             "use_recommendation",
             "accept_all_recommendations",
             "telegram",
@@ -42,7 +47,14 @@ COMMAND_GROUPS = (
         "carry-context",
         "Carry context & hand off",
         "Preserve what matters and prepare another session or model to do the next work.",
-        ("context-reset", "meta", "human-litmus", "feature-handoff", "feature-clarification"),
+        (
+            "context-reset",
+            "meta",
+            "human-litmus",
+            "feature-handoff",
+            "feature-clarification",
+            "dense-plan",
+        ),
         ("fresh-model-verification",),
     ),
     CommandGroup(
@@ -51,10 +63,15 @@ COMMAND_GROUPS = (
         "Turn rough thoughts or meeting notes into clear goals and ready feature specifications.",
         (
             "goal-refinement",
+            "dense-plan",
+            "project-clarity",
             "feature-clarification",
             "feature-handoff",
             "spec-discovery",
+            "user-journey-specs",
+            "final-state-sample",
             "gap-review",
+            "idea-riff",
             "use_recommendation",
             "accept_all_recommendations",
         ),
@@ -66,10 +83,15 @@ COMMAND_GROUPS = (
         "Gather evidence, ask grounded questions, challenge assumptions, or assess what exists.",
         (
             "research-report",
+            "article-dive",
+            "skeptical-debate",
             "q_and_a",
+            "tool-selection",
+            "architecture-stabilization",
             "gap-review",
             "audit-packet",
             "deletion-simplification-audit",
+            "dedupe-reconciliation",
             "tddh_defaults",
         ),
         ("evidence-research-cycle",),
@@ -77,17 +99,28 @@ COMMAND_GROUPS = (
     CommandGroup(
         "check-work",
         "Check & improve work",
-        "Choose between drafting outcome checks, reviewing work, and verifying repairs.",
+        "Draft outcome checks, review work, walk real journeys, verify repairs, or cut test and "
+        "upkeep friction.",
         (
             "human-litmus",
+            "test-speed-optimization",
+            "maintenance-friction",
+            "dedupe-reconciliation",
+            "core-behavior-stabilization",
             "verification",
+            "failure_replay",
+            "oa_stability_check",
+            "dot_stability",
             "adversarial-review",
             "canary_runner",
+            "observed-journey",
+            "user-journey-specs",
             "experience-audit",
             "docs_qa",
             "feedback-apply",
             "audit-packet",
             "sanitize",
+            "repository-reconciliation",
         ),
         ("fresh-model-verification", "feature-delivery-cycle"),
     ),
@@ -98,29 +131,43 @@ COMMAND_GROUPS = (
         (
             "explain_context_comprehensively",
             "show_me",
+            "annotation-review",
+            "item-summary",
             "reality-max",
             "reality-min",
             "visual-workflow",
+            "final-state-sample",
             "playbook",
             "html-help-doc",
             "speechify",
             "revise",
             "cliche",
+            "article-flow-revision",
             "cb_agenda",
+            "cb_sync",
+            "meeting_actions",
         ),
         ("evidence-research-cycle",),
     ),
     CommandGroup(
         "create-assets",
         "Create images & prompts",
-        "Create an image, reusable command template, or scoped prompt for future work.",
-        ("image_generator", "template_builder", "meta"),
+        "Create an image, reusable command template, or scoped prompt for future work, or "
+        "improve one from a good result.",
+        ("image_generator", "template_builder", "reverse_engineer", "meta"),
     ),
     CommandGroup(
         "personal-programs",
         "Personal programs",
-        "Work through personal decisions, growth sessions, or the Master Systems Process.",
-        ("project_personal_growth", "project_systems", "project_decision_helper"),
+        "Review finances, work through personal decisions or growth, or coordinate your systems.",
+        (
+            "finance_review",
+            "project_personal_growth",
+            "project_systems",
+            "project_decision_helper",
+            "dot-morning-review",
+            "dot-night-review",
+        ),
     ),
     CommandGroup(
         "tools-setup",
@@ -134,8 +181,10 @@ COMMAND_GROUPS = (
             "git_yolo_ps",
             "git_yolo_sh",
             "work_merge",
+            "repository-reconciliation",
             "project_init_llm",
             "tenable_scans",
+            "pmi_auth",
             "pocket_extract",
             "espansr_help",
             "espansr-launcher",
@@ -154,7 +203,65 @@ CUSTOM_GROUP = CommandGroup(
 
 # Role and recognition cue. These describe the bundled job; full, live template
 # descriptions and use/avoid guidance remain visible in the selected detail.
+_OA_STABILITY_CUE = (
+    "Check OA stability",
+    "Verify the Dot reply from Claude and check OA runtime, automation, and tools.",
+)
 _CUES = {
+    "oa_stability_check": _OA_STABILITY_CUE,
+    "dot_stability": _OA_STABILITY_CUE,
+    "annotation-review": (
+        "Annotate anything",
+        "You want the actual material clearly numbered so you can annotate, revise and discuss it.",
+    ),
+    "item-summary": (
+        "Summarize each item",
+        "You want one short line per relevant item, including outcomes, questions and decisions.",
+    ),
+    "repository-reconciliation": (
+        "Reconcile repository",
+        "Integrate relevant work, align main and prune confirmed obsolete owned work.",
+    ),
+    "dot-morning-review": (
+        "Resume AI agents",
+        "Continue at the last confirmed Project and task, or ask for the day's rundown.",
+    ),
+    "dot-night-review": (
+        "Prepare tomorrow",
+        "Tomorrow needs preparation and appropriate task rescheduling through existing Dot owners.",
+    ),
+    "skeptical-debate": (
+        "Stress-test a claim",
+        "Debate one idea, decision, argument, plan, or research claim and see what holds up.",
+    ),
+    "idea-riff": (
+        "Riff an idea",
+        "Challenge assumptions and compare and test the simplest useful option in context.",
+    ),
+    "final-state-sample": (
+        "Preview final state",
+        "You want a concrete sample of what would be made if the idea were built.",
+    ),
+    "user-journey-specs": (
+        "Journey to specs",
+        "Walk a near-finished project, document its backend, and specify the final state.",
+    ),
+    "one_shot": (
+        "One shot",
+        "You want a request planned, built, verified, reviewed, and delivered without questions.",
+    ),
+    "dense-plan": (
+        "Write a dense plan",
+        "You want a tested, reviewed plan to follow yourself or hand to an agent.",
+    ),
+    "simplest-thing": (
+        "Make the smallest viable change",
+        "Do the authorized work and check the real result, revising if it misses the goal.",
+    ),
+    "agent-orchestration": (
+        "Coordinate workers",
+        "Index the work, keep ready workers moving, and integrate at verified checkpoints.",
+    ),
     "continue": (
         "Resume work",
         "Work is unfinished and you want the next supported action carried through.",
@@ -187,6 +294,18 @@ _CUES = {
         "Review only",
         "You want recommendations on what to simplify, update, or remove.",
     ),
+    "test-speed-optimization": (
+        "Speed up tests",
+        "Tests or CI take too long and you want measured, correctness-preserving speedups.",
+    ),
+    "maintenance-friction": (
+        "Reduce friction",
+        "Tests, installs, or instructions cost too much upkeep and you want only measured fixes.",
+    ),
+    "observed-journey": (
+        "Walk a journey",
+        "You want one real sample walked end to end and only the demonstrated gap fixed.",
+    ),
     "experience-audit": (
         "Improve interface",
         "You want the interface assessed, improved, and verified.",
@@ -208,9 +327,37 @@ _CUES = {
         "Diagnose & repair",
         "A failure needs investigation, fixing, and verification.",
     ),
+    "failure_replay": (
+        "Replay a failure",
+        "Frozen local evidence can show why a decision failed and test a correction with mocks.",
+    ),
+    "feature-restoration": (
+        "Restore feature",
+        "Something that used to work broke in recent changes and you want it back safely.",
+    ),
+    "core-behavior-stabilization": (
+        "Protect core",
+        "You want the core behaviors confirmed once, then made reliable and verified.",
+    ),
+    "dedupe-reconciliation": (
+        "Reconcile drift",
+        "The project evolved and its code, tests, or rules now duplicate or contradict each other.",
+    ),
     "goal-refinement": (
         "Clarify goal",
         "Your intention needs to become a bounded, measurable goal.",
+    ),
+    "tool-selection": (
+        "Pick the right tool",
+        "You have a result in mind and want the best existing skill, prompt, or tool chosen.",
+    ),
+    "architecture-stabilization": (
+        "Stabilize architecture",
+        "Logic is duplicated or bypasses its owner and you want one bounded fix handed off.",
+    ),
+    "project-clarity": (
+        "See where it stands",
+        "You want current truth against the end state and the next smallest useful result.",
     ),
     "feature-clarification": (
         "Write specs",
@@ -246,11 +393,11 @@ _CUES = {
     ),
     "use_recommendation": (
         "Answer one item",
-        "Accept the current recommendation, with room for an adjustment.",
+        "Accept the current recommendation and continue, with optional added context.",
     ),
     "accept_all_recommendations": (
         "Answer a batch",
-        "Accept current recommendations, with room for item-specific exceptions.",
+        "Accept all current recommendations and continue, with optional added context.",
     ),
     "sanitize": (
         "Review sharing",
@@ -293,6 +440,14 @@ _CUES = {
         "Text needs clearer wording while preserving its meaning and tone.",
     ),
     "cliche": ("Humanize text", "Text contains formulaic AI phrasing and needs a natural voice."),
+    "article-flow-revision": (
+        "Revise article",
+        "A published Productive Prompter article needs revising from your own feedback.",
+    ),
+    "meeting_actions": (
+        "Meeting actions",
+        "A Pocket transcript needs a concise meeting summary and your actions for review.",
+    ),
     "cb_agenda": (
         "Prepare meeting",
         "Project context needs to become an evidence-grounded, email-ready agenda.",
@@ -305,6 +460,10 @@ _CUES = {
         "Build template",
         "You need a reusable command template that fits the current project.",
     ),
+    "reverse_engineer": (
+        "Reverse engineer",
+        "You iterated to a good result and want its source improved for next time.",
+    ),
     "telegram": (
         "Act on source",
         "An accessible source contains a directive you want carried out in context.",
@@ -312,6 +471,10 @@ _CUES = {
     "project_personal_growth": (
         "Growth session",
         "You want a guided Personal Growth session and accurate program records.",
+    ),
+    "finance_review": (
+        "Review finances",
+        "You want a household money review with clarification and a verified financial PDF.",
     ),
     "project_systems": (
         "Coordinate work",
@@ -333,6 +496,10 @@ _CUES = {
     "tenable_scans": (
         "Extract scans",
         "Scan ZIP files need extraction and consistent naming with PowerShell.",
+    ),
+    "pmi_auth": (
+        "Authenticate PMI",
+        "You need GitHub, Google CLI/ADC, and the PMI Admin app authenticated in WSL.",
     ),
     "espansr_help": (
         "Quick reference",

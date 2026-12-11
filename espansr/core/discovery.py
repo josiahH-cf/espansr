@@ -61,6 +61,7 @@ _CLI: List[Entry] = [
     ("retire", "back up and delete a template"),
     ("remote", "manage the template Git remote"),
     ("list", "show templates with triggers"),
+    ("catalog", "inspect capability definitions and publication drift"),
     ("status", "show config paths"),
     ("setup", "run post-install setup"),
     ("doctor", "run diagnostic health checks"),
@@ -133,20 +134,54 @@ PROMPT_SECTIONS: Tuple[HelpSection, ...] = (
     ),
     HelpSection(
         "Project and maintenance prompts",
-        17,
+        19,
         (
             (":goal", "interpret, gap-check, and refine context into a measurable goal"),
+            (
+                ":clarity",
+                "compare current truth with the verifiable end state and name the next result",
+            ),
             (
                 ":troubleshoot",
                 "debug with context checks, research, planning, fixing, and verification",
             ),
+            (":failure-replay", "replay a frozen operational failure with mocked effects"),
             (
                 ":fix-this",
                 "fix the in-context issue at its root and update the affected downstream material",
             ),
+            (
+                ":bring-back-feature",
+                "restore a feature recent changes broke as a stable forward fix with a guard",
+            ),
+            (
+                ":dense-plan",
+                "write a dense, falsified, reviewed plan to follow or hand to an agent",
+            ),
+            (
+                ":one-shot",
+                "plan, build, verify, review, document, and deliver a request in one pass",
+            ),
+            (
+                ":agent-orchestrator",
+                "index specs, coordinate parallel workers, and batch verified releases",
+            ),
             (":continue", "resume work in flight and keep going to done or a real gate"),
             (":unblock", "clarify blockers in the console and finish authorized remaining work"),
             (":verify", "verify, repair, and align affected docs"),
+            (
+                ":simplest-thing",
+                "make the smallest viable change and check the real result",
+            ),
+            (
+                ":oa-stability-check",
+                "verify the Dot reply from Claude and OA's runtime and tool owners",
+            ),
+            (":dot-stability", "open the OA Stability Check"),
+            (
+                ":core-behaviors",
+                "confirm core behaviors in one question round, then stabilize and verify them",
+            ),
             (
                 ":adversary-review",
                 "adversarial review of finished work against its spec, with a verdict",
@@ -166,8 +201,32 @@ PROMPT_SECTIONS: Tuple[HelpSection, ...] = (
                 "sanitize, verify, then merge and push only when the repo state is safe",
             ),
             (
+                ":repo-reconcile",
+                "integrate relevant work, align main, and prune confirmed obsolete owned work",
+            ),
+            (
                 ":prune",
                 "audit what to update, simplify, or delete across code, process, and governance",
+            ),
+            (
+                ":dedupe",
+                "find duplicated or conflicting code, tests, and rules; clarify, then reconcile",
+            ),
+            (
+                ":test-speed",
+                "measure and cut test and CI time without weakening correctness evidence",
+            ),
+            (
+                ":friction",
+                "measure test, install, and instruction upkeep, then fix only proven friction",
+            ),
+            (
+                ":journey",
+                "walk one real user journey with a real sample and fix the demonstrated gap",
+            ),
+            (
+                ":user-journey",
+                "walk requirements, document the backend, and author final-state specs",
             ),
         ),
     ),
@@ -175,6 +234,18 @@ PROMPT_SECTIONS: Tuple[HelpSection, ...] = (
         "Personal program prompts",
         24,
         (
+            (
+                ":dot-morning",
+                "resume one Project and task at a time, or review the day on request",
+            ),
+            (
+                ":dot-night",
+                "prepare tomorrow, reconcile tasks, and leave a recoverable morning handoff",
+            ),
+            (
+                ":finance-review",
+                "review household finances, clarify decisions, and deliver a financial PDF",
+            ),
             (
                 ":project-personal-growth",
                 "guide Personal Growth sessions and keep the program records true",
@@ -209,23 +280,50 @@ PROMPT_SECTIONS: Tuple[HelpSection, ...] = (
         17,
         (
             (":q&a", "start evidence-bound Q&A on the current context"),
-            (":explain", "explain context or sources in a faithful one-page summary"),
+            (":explain", "explain context in one page or walk through a spec pack in practice"),
             (":show-me", "make material easy to understand with visuals, tables, and analogies"),
+            (
+                ":annotate",
+                "present any material for component-by-component annotation and revision",
+            ),
+            (
+                ":tldr",
+                "one simple summary per relevant item, with decisions and expansion by number",
+            ),
+            (":riff", "explore an idea in context and test the simplest thing that could work"),
             (":visual", "build workflow diagrams or visual explanations"),
+            (":sample", "show a concrete final-state projection of what would be made"),
             (
                 ":reality-max",
-                "full account of what was done or would happen, with tables and diagrams",
+                "what the thing would create if built to spec, with a format and examples that fit",
             ),
             (
                 ":reality-min",
                 "one or two sentences and up to ten bullets on exactly what was done",
             ),
             (":gaps", "critical review modes for gaps and principles"),
+            (":falsify", "pressure-test one claim with a skeptical debate partner"),
             (":meta", "context-safe meta-prompt generator"),
+            (
+                ":right-tool",
+                "pick the right existing skill, prompt, or tool from evidence, with a ready prompt",
+            ),
+            (
+                ":stabilize",
+                "trace one architecture mismatch and hand off the smallest owner-based fix",
+            ),
             (":context", "condense drifted prompt context"),
-            (":template-builder", "draft command templates"),
+            (
+                ":template-builder",
+                "carry one command template to a full draft, justified reuse, or delivery",
+            ),
+            (
+                ":reverse-engineer",
+                "work back from a good result and improve the prompt or skill that produced it",
+            ),
             (":sanitize", "assess sensitive/internal traces and recommend sanitization"),
             (":research", "research a topic with strong evidence handling and synthesis"),
+            (":article-dive", "deeply research selected article tabs in one GPT session"),
             (":audit", "assess evidence and clarify findings in the console; export on request"),
             (
                 ":html-help-doc",
@@ -240,23 +338,38 @@ PROMPT_SECTIONS: Tuple[HelpSection, ...] = (
                 "audit, apply, and verify front-end improvements; report in the console",
             ),
             (":cb-agenda", "turn project context into an email-ready meeting agenda"),
+            (":cb-sync", "review meeting evidence, goals, and the next agenda"),
         ),
     ),
     HelpSection(
         "Source and capture prompts",
-        9,
-        ((":telegram", "run the directive from an accessible source or location"),),
+        16,
+        (
+            (":telegram", "run the directive from an accessible source or location"),
+            (":meeting-actions", "summarize a Pocket meeting and identify your supported actions"),
+        ),
     ),
     HelpSection(
         "Utility prompts",
         9,
         (
-            (":rec", "accept the current recommendation; append adjustments as needed"),
-            (":acc", "accept all current recommendations; append exceptions as needed"),
+            (":rec", "accept the current recommendation and continue; optional context"),
+            (":acc", "accept all current recommendations and continue; optional context"),
             (":tddh", "think deeply, verify facts, and never make things up"),
             (":listen", "convert research to listenable article"),
             (":revise", "clean up messaging while preserving meaning and direction"),
             (":cliche", "remove AI clichés and restore natural prose"),
+        ),
+    ),
+    HelpSection(
+        "Article prompts",
+        22,
+        (
+            (
+                ":article-flow-revision",
+                "contextualize an article, ask for thoughts, then return "
+                "a review ZIP and ingestion prompt",
+            ),
         ),
     ),
     HelpSection(
@@ -282,7 +395,10 @@ PROMPT_SECTIONS: Tuple[HelpSection, ...] = (
     HelpSection(
         "Security helpers",
         14,
-        ((":tenable-scans", "PowerShell: unpack and normalize Tenable .nessus scan archives"),),
+        (
+            (":tenable-scans", "PowerShell: unpack and normalize Tenable .nessus scan archives"),
+            (":pmi-auth", "WSL: authenticate GitHub, Google CLI/ADC, and the PMI Admin app"),
+        ),
     ),
 )
 

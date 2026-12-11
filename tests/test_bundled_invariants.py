@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from espansr.core.discovery import SYSTEM_TRIGGERS
 from espansr.core.output_contract import normalize_contract
 from espansr.core.templates import Template
 from espansr.integrations.validate import validate_template
@@ -32,9 +33,12 @@ INPUT_MARKERS = (
 )
 
 # Notes that do not use the trailing free-text marker: the quick help, shell
-# snippets, self-contained utilities, and notes with their own fill-in list.
+# snippets, self-contained utilities, notes with their own fill-in list, and a
+# prompt its owner supplied verbatim that asks for the user's input itself.
 INPUT_MARKER_EXEMPT = frozenset(
     {
+        "article_flow_revision.json",
+        "article_dive.json",  # Verbatim, self-contained open-tab selection directive.
         "use_recommendation.json",
         "accept_all_recommendations.json",
         "q_and_a.json",
@@ -50,6 +54,7 @@ INPUT_MARKER_EXEMPT = frozenset(
         "git_rebase_ps.json",
         "git_branch_ps.json",
         "pocket_extract.json",
+        "pmi_auth.json",
         "tenable_scans.json",
     }
 )
@@ -95,6 +100,15 @@ def test_triggers_start_with_colon_and_are_unique(bundled):
         owners.setdefault(trigger, []).append(filename)
     duplicates = {trigger: files for trigger, files in owners.items() if len(files) > 1}
     assert duplicates == {}
+
+
+def test_no_trigger_is_a_prefix_of_another(bundled):
+    """Espanso expands a trigger as soon as it is typed, so a trigger that starts
+    another one (``:stabilize`` and ``:stabilize-core``) makes the longer one
+    impossible to type."""
+    triggers = {data["trigger"] for data in bundled.values()} | set(SYSTEM_TRIGGERS)
+    shadowed = sorted((a, b) for a in triggers for b in triggers if a != b and b.startswith(a))
+    assert shadowed == []
 
 
 def test_names_are_unique(bundled):

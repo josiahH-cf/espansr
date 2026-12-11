@@ -5,10 +5,12 @@
 ```bash
 git clone https://github.com/josiahH-cf/espansr.git
 cd espansr
-pip install -e .[dev]
+python3 -m venv .venv             # Windows: py -m venv .venv
+. .venv/bin/activate              # Windows: .\.venv\Scripts\Activate.ps1
+python -m pip install -e ".[dev]"
 ```
 
-This installs espansr in editable mode along with dev dependencies (pytest, pytest-qt, ruff, black).
+This installs espansr in editable mode along with dev dependencies (pytest, pytest-qt, ruff, black). Quote `".[dev]"`: zsh, the macOS default shell, otherwise treats the brackets as a pattern. The virtual environment keeps the install away from system Python, which newer Debian, Ubuntu, and Homebrew Pythons refuse to modify. The installers create the same `.venv` for you.
 
 ## Running Tests
 
@@ -22,6 +24,13 @@ pytest tests/test_espanso.py
 # Run a single test
 pytest tests/test_espanso.py::test_sync_produces_valid_yaml_v2_match_file
 ```
+
+Plain `pytest` and `python -m pytest` allocate a separate short directory under
+the checkout's ignored `.tmp_pytest/` for each invocation. This keeps startup
+and teardown away from shared system pytest folders and preserves concurrent
+runs and earlier scratch files. Test scratch is retained for inspection;
+an explicit `--basetemp` still takes precedence. No environment override is
+needed for the normal repository checks.
 
 GUI tests run against Qt's offscreen platform by default (set in
 `tests/conftest.py`, matching CI), so `pytest` never pops real windows or
@@ -84,7 +93,8 @@ espansr/                    Main Python package
     ├── variable_editor.py  Inline variable editor widget
     └── workflow_diagram.py Workflow diagrams for :coms and the editor window
 scripts/
-└── sync_discovery.py       Regenerate the :espansr quick help and docs note list
+├── sync_discovery.py       Regenerate the :espansr quick help and docs note list
+└── verify_prompt_receiver.py  Maintainer-only isolated receiving-model sample and verdicts
 templates/                  Bundled starter templates (prompt notes)
 └── _meta/workflows/        Bundled workflow manifests
 tests/                      pytest suite; conftest.py defaults Qt to offscreen
@@ -127,6 +137,11 @@ targeting `main`:
 
 - **Ruff** lint check
 - **Black** format check
-- **pytest** across Python 3.11, 3.12, 3.13
-- **Windows job** — the same checks on `windows-latest` with Python 3.12
-- **Discovery and workflow checks** — `python scripts/sync_discovery.py --check` and `espansr workflows validate` in both jobs
+- **pytest** across Python 3.11, 3.12, 3.13 on Linux
+- **Windows job** (`ci-windows`) and **macOS job** (`ci-macos`, Apple Silicon) — the same checks with Python 3.12
+- **Discovery and workflow checks** — `python scripts/sync_discovery.py --check` and `espansr workflows validate` in every job
+- **Installer and runtime canaries** — `scripts/verify_install.py` and `scripts/verify_espanso_runtime.py` on Linux (Python 3.12), Windows, and macOS; see [VERIFY.md](VERIFY.md) for what they do and do not prove
+
+The Linux matrix runs with `fail-fast: false`, so one Python version's failure
+still reports the others. Qt runs offscreen in CI, so no job types into a real
+desktop, opens a real window, or connects over RDP or RustDesk.

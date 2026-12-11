@@ -13,14 +13,17 @@ import re
 import sqlite3
 import subprocess
 import time
-from contextlib import closing, contextmanager
+from contextlib import closing
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
 import yaml
 
-from espansr.core.atomic import atomic_copy, atomic_write_json
+from espansr.core.atomic import atomic_copy, atomic_write_json, exclusive_file_lock
+
+# How long a reader waits for another process's checkpoint lock.
+LOCK_WAIT_SECONDS = 5.0
 
 
 @dataclass(frozen=True)
@@ -147,44 +150,8 @@ def enable_native_stats(config_dir: Path, *, version: str | None = None) -> bool
         return False
 
 
-@contextmanager
 def _locked(path: Path):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a+b") as handle:
-        if handle.tell() == 0:
-            handle.write(b"\0")
-            handle.flush()
-        handle.seek(0)
-        if os.name == "nt":
-            import msvcrt
-
-            def acquire():
-                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
-
-            def release():
-                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
-
-        else:
-            import fcntl
-
-            def acquire():
-                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-
-            def release():
-                fcntl.flock(handle, fcntl.LOCK_UN)
-
-        for attempt in range(11):
-            try:
-                acquire()
-                break
-            except OSError:
-                if attempt == 10:
-                    raise
-                time.sleep(0.05)
-        try:
-            yield
-        finally:
-            release()
+    return exclusive_file_lock(path, timeout=LOCK_WAIT_SECONDS)
 
 
 def refresh_usage(

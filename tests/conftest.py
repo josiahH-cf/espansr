@@ -10,6 +10,7 @@ pins each of those guarantees.
 import contextlib
 import os
 import platform as _platform_module
+import tempfile
 from pathlib import Path
 
 # Run GUI tests against Qt's offscreen platform by default, matching CI.
@@ -32,8 +33,20 @@ from espansr.core.platform import ShimResult, get_platform, get_platform_config 
 REAL_COMMAND_SHIM_MARK = "real_command_shim"
 
 
+@pytest.hookimpl(tryfirst=True)
 def pytest_configure(config):
-    """Register the opt-out marker used by the direct command-shim unit tests."""
+    """Isolate default test storage before pytest creates its temp factory."""
+    if config.option.basetemp is None:
+        # Never traverse or clean another run's shared pytest-of-user tree.
+        # Each invocation gets an exclusive short path, including concurrent
+        # checks. Preserve explicit --basetemp and all existing scratch bytes.
+        checkout = Path(__file__).resolve().parents[1]
+        scratch = checkout / ".tmp_pytest"
+        scratch.mkdir(exist_ok=True)
+        if scratch.is_symlink() or not scratch.resolve().is_relative_to(checkout):
+            raise pytest.UsageError("Default test scratch must stay inside this checkout")
+        config.option.basetemp = tempfile.mkdtemp(prefix="", dir=scratch)
+
     config.addinivalue_line(
         "markers",
         f"{REAL_COMMAND_SHIM_MARK}: exercise the real command-shim helpers instead of "
@@ -117,11 +130,13 @@ def _mock_restart_espanso():
     restart_espanso itself; this autouse fixture is a no-op for those tests
     and stops accidental real Espanso invocations in every other test.
     The WSL2 path (``_restart_espanso_wsl2`` stops and starts the Windows
-    service through powershell.exe) is stubbed for the same reason.
+    service through powershell.exe) is stubbed for the same reason, and so is
+    the Windows process probe ``doctor`` uses (``espanso_job_membership``).
     """
     with (
         patch("espansr.integrations.espanso.restart_espanso", return_value=True),
         patch("espansr.integrations.espanso._restart_espanso_wsl2", return_value=None),
+        patch("espansr.integrations.espanso.espanso_job_membership", return_value=None),
     ):
         yield
 

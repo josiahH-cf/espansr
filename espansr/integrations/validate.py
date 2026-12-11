@@ -12,7 +12,7 @@ from typing import List, Optional
 
 from espansr.core.command_catalog import COMMANDS_POPUP_TRIGGER
 from espansr.core.config import get_config
-from espansr.core.templates import Template, get_template_manager
+from espansr.core.templates import Template, get_template_manager, local_only_state
 
 logger = logging.getLogger(__name__)
 
@@ -115,6 +115,23 @@ def validate_template(template: Template) -> List[ValidationWarning]:
             )
         )
 
+    # A local_only other than a single true or false (a repeated key too):
+    # espansr keeps the prompt private and refuses to share it, but a program
+    # reading the file itself may not apply that rule.
+    path = getattr(template, "_path", None)
+    if path is not None and Path(path).is_file() and local_only_state(Path(path)) == "unknown":
+        warnings.append(
+            ValidationWarning(
+                severity="warning",
+                message=(
+                    "'local_only' is not a single true or false: espansr keeps this prompt "
+                    "private and will not share it, but other programs that read the file may "
+                    "not; set it to true or false (saving it in espansr writes true)"
+                ),
+                template_name=name,
+            )
+        )
+
     return warnings
 
 
@@ -136,6 +153,15 @@ def validate_all(espanso_config_dir: Optional[Path] = None) -> List[ValidationWa
     manager = get_template_manager()
     templates = list(manager.iter_with_triggers())
 
+    warnings = validate_triggered_templates(templates)
+    warnings.extend(_system_trigger_collision_warnings(templates))
+    warnings.extend(_capability_id_duplicate_warnings(templates))
+    warnings.extend(_external_match_file_warnings(templates, espanso_config_dir))
+    return warnings
+
+
+def validate_triggered_templates(templates: list[Template]) -> List[ValidationWarning]:
+    """Check the expansion set before touching the installed definitions."""
     warnings: List[ValidationWarning] = []
 
     # Per-template validation
@@ -161,10 +187,6 @@ def validate_all(espanso_config_dir: Optional[Path] = None) -> List[ValidationWa
                         template_name=template_name,
                     )
                 )
-
-    warnings.extend(_system_trigger_collision_warnings(templates))
-    warnings.extend(_capability_id_duplicate_warnings(templates))
-    warnings.extend(_external_match_file_warnings(templates, espanso_config_dir))
 
     return warnings
 

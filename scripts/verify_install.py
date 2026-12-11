@@ -44,6 +44,7 @@ def probe(repo: Path) -> dict:
     from espansr.core.workflows import load_workflow_catalog
     from espansr.integrations.espanso import get_match_dir
     from espansr.ui.commands_popup import CommandsPopupDialog
+    from espansr.ui.main_window import MainWindow
 
     assert Path(espansr.__file__).resolve().is_relative_to(repo), "Wrong installation imported"
     assert get_bundled_templates_dir().resolve() == repo / "templates"
@@ -106,14 +107,153 @@ def probe(repo: Path) -> dict:
     assert dialog.windowFlags() & Qt.WindowType.WindowStaysOnTopHint == (
         Qt.WindowType.WindowStaysOnTopHint if get_config().discovery.stay_on_top else 0
     )
+    assert dialog.windowFlags() & Qt.WindowType.WindowMinMaxButtonsHint
+    dialog.show()
+    dialog.showNormal()
+    dialog.resize(1280, 1100)
+    app.processEvents()
+    dialog._body.setSizes([420, 760])
+    dialog._reference_splitter.setSizes([500, 350])
+    app.processEvents()
+    assert dialog._groups.width() > 300
+    assert dialog._scratchpad.height() > 110
+    dialog._scratchpad.setPlainText("ephemeral installer canary")
+    dialog.showMaximized()
+    app.processEvents()
+    assert dialog.isMaximized()
+    original_pin = dialog._pin_check.isChecked()
+    dialog._pin_check.setChecked(not original_pin)
+    app.processEvents()
+    assert dialog.isMaximized() and dialog.isVisible()
+    dialog._pin_check.setChecked(original_pin)
+    app.processEvents()
+    dialog.reject()
+    reopened = CommandsPopupDialog(entries=entries, workflow_catalog=workflows)
+    reopened.show()
+    app.processEvents()
+    assert reopened.isMaximized()
+    assert reopened._scratchpad.toPlainText() == ""
+    assert get_config().discovery.panel_sizes.get("sidebar")
+    reopened.close()
+    reopened.deleteLater()
+
+    editor = MainWindow()
+    editor.show()
+    editor._editor.set_previews_visible(True)
+    editor._browser.select_template_by_name(bundled["finance_review.json"]["name"])
+    editor.showMaximized()
+    app.processEvents()
+    assert editor.isMaximized()
+    assert editor._editor._content_edit.toPlainText() == bundled["finance_review.json"]["content"]
+    editor.showNormal()
+    app.processEvents()
+    assert not editor.isMaximized()
+    editor.close()
+    editor.deleteLater()
     dialog.deleteLater()
     return {
         "bundled_templates": len(bundled),
         "copied_prompts": copied,
         "groups": len(COMMAND_GROUPS),
         "workflows": len(workflows.workflows),
+        "desktop_windows": 2,
         "config_dir": str(live.parent),
     }
+
+
+def probe_preserved_reinstall(repo: Path) -> dict:
+    """Read the resulting native-Windows install via its own interpreter."""
+    import yaml
+
+    import espansr
+    from espansr.core.command_catalog import build_command_catalog
+    from espansr.core.config import get_templates_dir
+    from espansr.core.install_meta import load_install_meta
+    from espansr.integrations.espanso import get_match_dir
+
+    assert Path(espansr.__file__).resolve().is_relative_to(repo)
+    assert Path(load_install_meta().repo_dir).resolve() == repo
+    live = get_templates_dir()
+    matches = yaml.safe_load((get_match_dir() / "espansr.yml").read_text(encoding="utf-8"))[
+        "matches"
+    ]
+    entries = build_command_catalog()
+    return {
+        name: {
+            "expansions": [m["replace"] for m in matches if m.get("trigger") == data["trigger"]],
+            "discovery": [
+                [e.content, e.local_only] for e in entries if e.trigger == data["trigger"]
+            ],
+        }
+        for name in (
+            "litmus.json",
+            "unblock.json",
+            "clarify_features.json",
+            "user-note.json",
+            "native_reinstall_canary.json",
+        )
+        for data in [json.loads((live / name).read_text(encoding="utf-8"))]
+    }
+
+
+def verify_windows_preserved_reinstall(
+    task: Path, repo: Path, live: Path, env: dict[str, str]
+) -> None:
+    """Reinstall twice from a clean checkout other than the recorded one."""
+    selected = ("litmus.json", "unblock.json")
+    for number, name in enumerate(selected, 1):
+        data = json.loads((live / name).read_text(encoding="utf-8"))
+        data["content"] = f"Synthetic retained starter {number}.\nTrailing space stays. "
+        (live / name).write_bytes(json.dumps(data, indent=2).encode() + b"\r\n")
+    (live.parent / "preserved-starters.json").write_text(
+        json.dumps(list(selected)), encoding="utf-8"
+    )
+    preserved = {name: (live / name).read_bytes() for name in (*selected, "user-note.json")}
+
+    untouched = "clarify_features.json"
+    starter = repo / "templates" / untouched
+    assert json.loads((live / untouched).read_bytes()) == json.loads(starter.read_bytes())
+    data = json.loads(starter.read_bytes())
+    data["content"] += "Synthetic release update."
+    starter.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    new_template = {
+        "name": "Reinstall canary",
+        "trigger": ":native-reinstall-canary",
+        "content": "Synthetic new release trigger.",
+    }
+    (repo / "templates" / "native_reinstall_canary.json").write_text(
+        json.dumps(new_template, indent=2), encoding="utf-8"
+    )
+    run(["git", "add", "templates"], cwd=repo, env=env)
+    run(["git", "commit", "-m", "synthetic starter update"], cwd=repo, env=env)
+    revision = run(["git", "rev-parse", "HEAD"], cwd=repo, env=env).strip()
+    assert run(["git", "status", "--porcelain"], cwd=repo, env=env) == ""
+
+    refresh = [sys.executable, "-m", "espansr", "refresh", "--from-checkout", revision]
+    interpreter = repo / ".venv" / "Scripts" / "python.exe"
+    probe_command = [
+        str(interpreter),
+        str(Path(__file__).resolve()),
+        "--probe-preservation",
+        str(repo),
+    ]
+    initial = None
+    for _ in range(2):
+        run(refresh, cwd=repo, env=env)
+        assert {name: (live / name).read_bytes() for name in preserved} == preserved
+        assert json.loads((live / untouched).read_bytes()) == data
+        assert json.loads((live / "native_reinstall_canary.json").read_bytes()) == new_template
+        actual = json.loads(run(probe_command, cwd=task, env=env))
+        for name, state in actual.items():
+            expected = json.loads((live / name).read_bytes())["content"]
+            assert state == {"expansions": [expected], "discovery": [[expected, False]]}, name
+        if initial is not None:
+            assert actual == initial
+        initial = actual
+    print(
+        "Explicit Windows reinstall: both selected starters and the user note preserved, "
+        "ordinary starter updated, new trigger discoverable once, second reinstall stable."
+    )
 
 
 def verify(task: Path) -> None:
@@ -185,7 +325,10 @@ def verify(task: Path) -> None:
     python = repo / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
     probe_command = [str(python), str(Path(__file__).resolve()), "--probe", str(repo)]
     initial = json.loads(run(probe_command, cwd=task, env=env))
-    print(f"Fresh install: {initial['bundled_templates']} templates; copy and discovery passed.")
+    print(
+        f"Fresh install: {initial['bundled_templates']} templates; "
+        "copy, discovery, and desktop window checks passed."
+    )
     live = config_root / "templates"
     custom = {
         "name": "User note",
@@ -201,6 +344,14 @@ def verify(task: Path) -> None:
     config["discovery"]["stay_on_top"] = False
     config["discovery"]["favorite_triggers"] = [":rec"]
     config_file.write_text(json.dumps(config), encoding="utf-8")
+    command = repo / ".venv" / ("Scripts/espansr.exe" if os.name == "nt" else "bin/espansr")
+    run([str(command), "configure-remote-desktop"], cwd=repo, env=env)
+    clipboard_file = espanso_dir / "config" / "default.yml"
+    clipboard_file.write_text(
+        clipboard_file.read_text(encoding="utf-8").replace("key_delay: 30", "key_delay: 65"),
+        encoding="utf-8",
+    )
+    host_settings = clipboard_file.read_bytes()
     # Exercise the real pull + dirty stash + rebase + commit + push + reinstall
     # path against a bare local remote, including an incoming remote change.
     peer = task / "peer"
@@ -213,8 +364,8 @@ def verify(task: Path) -> None:
     run(["git", "push"], cwd=peer, env=env)
     with (repo / "README.md").open("a", encoding="utf-8") as handle:
         handle.write("\nLocal sync canary.\n")
-    command = repo / ".venv" / ("Scripts/espansr.exe" if os.name == "nt" else "bin/espansr")
     run([str(command), "sync"], cwd=repo, env=env)
+    assert clipboard_file.read_bytes() == host_settings, "Sync changed remote clipboard tuning"
     assert run(["git", "status", "--porcelain"], cwd=repo, env=env) == ""
     assert run(["git", "rev-parse", "HEAD"], cwd=repo, env=env) == run(
         ["git", "rev-parse", "origin/main"], cwd=repo, env=env
@@ -227,14 +378,31 @@ def verify(task: Path) -> None:
     assert config["discovery"]["stay_on_top"] is False
     assert config["discovery"]["favorite_triggers"] == [":rec"]
     assert updated["copied_prompts"] == initial["copied_prompts"] + 1
-    print(
-        "Sync/reinstall: pulled and pushed; starters updated; user note and preferences preserved."
+    run([str(command), "configure-remote-desktop", "--local"], cwd=repo, env=env)
+    clipboard_file.write_text(
+        clipboard_file.read_text(encoding="utf-8").replace(
+            "restore_clipboard_delay: 1500", "restore_clipboard_delay: 3500"
+        ),
+        encoding="utf-8",
     )
+    workstation_settings = clipboard_file.read_bytes()
+    run([str(command), "refresh"], cwd=repo, env=env)
+    assert clipboard_file.read_bytes() == workstation_settings, "Refresh changed clipboard tuning"
+    print(
+        "Sync/reinstall: pulled and pushed; starters updated; user note, preferences, "
+        "and both clipboard modes preserved."
+    )
+
+    if os.name == "nt":
+        verify_windows_preserved_reinstall(task, peer, live, env)
 
 
 def main() -> None:
     if len(sys.argv) == 3 and sys.argv[1] == "--probe":
         print(json.dumps(probe(Path(sys.argv[2]).resolve())))
+        return
+    if len(sys.argv) == 3 and sys.argv[1] == "--probe-preservation":
+        print(json.dumps(probe_preserved_reinstall(Path(sys.argv[2]).resolve())))
         return
     if os.environ.get("GITHUB_ACTIONS") != "true":
         raise SystemExit("Run this installer canary on disposable GitHub Actions runners only.")

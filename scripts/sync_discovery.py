@@ -3,7 +3,7 @@
 
 Source of truth: :mod:`espansr.core.discovery`. This rewrites the ``:espansr``
 quick-help content in ``templates/espansr_help.json`` and the generated
-prompt-note list block in ``docs/TEMPLATES.md`` so they can never drift.
+prompt-note list in ``docs/TEMPLATES.md``, and the generated stability alias.
 
 Usage::
 
@@ -24,6 +24,8 @@ from espansr.core.discovery import render_docs_note_list, render_quick_help
 ROOT = Path(__file__).resolve().parents[1]
 HELP_PATH = ROOT / "templates" / "espansr_help.json"
 DOCS_PATH = ROOT / "docs" / "TEMPLATES.md"
+STABILITY_PATH = ROOT / "templates" / "oa_stability_check.json"
+STABILITY_ALIAS_PATH = ROOT / "templates" / "dot_stability.json"
 
 BEGIN = (
     "<!-- BEGIN generated note list: run "
@@ -47,6 +49,17 @@ def _expected_docs_text() -> str:
     return pattern.sub(lambda _match: block, text)
 
 
+def _expected_stability_alias_text() -> str:
+    data = json.loads(STABILITY_PATH.read_text(encoding="utf-8"))
+    data.update(
+        name="Dot Stability",
+        description="Alias for the OA Stability Check.",
+        trigger=":dot-stability",
+        capability_id="dot_stability",
+    )
+    return json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -61,14 +74,16 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    help_expected = _expected_help_text()
-    docs_expected = _expected_docs_text()
-
-    drift = []
-    if HELP_PATH.read_text(encoding="utf-8") != help_expected:
-        drift.append("templates/espansr_help.json")
-    if DOCS_PATH.read_text(encoding="utf-8") != docs_expected:
-        drift.append("docs/TEMPLATES.md")
+    expected = {
+        HELP_PATH: _expected_help_text(),
+        DOCS_PATH: _expected_docs_text(),
+        STABILITY_ALIAS_PATH: _expected_stability_alias_text(),
+    }
+    drift = [
+        path.relative_to(ROOT).as_posix()
+        for path, content in expected.items()
+        if not path.is_file() or path.read_text(encoding="utf-8") != content
+    ]
 
     if args.check:
         if drift:
@@ -78,8 +93,8 @@ def main() -> int:
         print("Discovery surfaces are in sync.")
         return 0
 
-    HELP_PATH.write_text(help_expected, encoding="utf-8")
-    DOCS_PATH.write_text(docs_expected, encoding="utf-8")
+    for path, content in expected.items():
+        path.write_text(content, encoding="utf-8")
     print("Regenerated:", ", ".join(drift) if drift else "no changes needed")
     return 0
 
