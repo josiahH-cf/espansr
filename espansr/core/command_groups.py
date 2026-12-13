@@ -83,6 +83,7 @@ COMMAND_GROUPS = (
         "Gather evidence, ask grounded questions, challenge assumptions, or assess what exists.",
         (
             "research-report",
+            "shopping",
             "article-dive",
             "skeptical-debate",
             "q_and_a",
@@ -208,6 +209,10 @@ _OA_STABILITY_CUE = (
     "Verify the Dot reply from Claude and check OA runtime, automation, and tools.",
 )
 _CUES = {
+    "shopping": (
+        "Choose a product",
+        "You want the exact fit and an offer you can order for your destination and deadline.",
+    ),
     "oa_stability_check": _OA_STABILITY_CUE,
     "dot_stability": _OA_STABILITY_CUE,
     "annotation-review": (

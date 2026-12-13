@@ -49,6 +49,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `:shopping` checks eligibility before comparing products and verifies exact
+  variant, delivered price, and destination-specific fulfillment.
+
 - `scripts/deliver.py` resumes after a merge done elsewhere. When GitHub
   `main` or the local `main` already holds the change (same subject plus
   `(#N)`, the same paths, the same lines), a rerun fetches, fast-forwards
