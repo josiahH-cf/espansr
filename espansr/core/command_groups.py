@@ -132,6 +132,7 @@ COMMAND_GROUPS = (
         (
             "explain_context_comprehensively",
             "show_me",
+            "dictation_to_pdf",
             "annotation-review",
             "item-summary",
             "reality-max",
@@ -209,6 +210,10 @@ _OA_STABILITY_CUE = (
     "Verify the Dot reply from Claude and check OA runtime, automation, and tools.",
 )
 _CUES = {
+    "dictation_to_pdf": (
+        "Create a PDF",
+        "You have rough notes or references and need a finished PDF for a specific reader.",
+    ),
     "shopping": (
         "Choose a product",
         "You want the exact fit and an offer you can order for your destination and deadline.",

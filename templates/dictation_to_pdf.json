@@ -1,0 +1,19 @@
+{
+  "name": "Dictation to PDF",
+  "description": "Turn rough notes and references into a downloadable PDF and inspect every rendered page.",
+  "trigger": ":dictation-to-pdf",
+  "category": "explanation",
+  "stage": "pdf-authoring",
+  "next_triggers": [],
+  "replaces": [],
+  "content": "Turn the user's rough dictation, notes, references, and specifications into a polished, downloadable PDF for the intended reader and purpose. Use the material after the final marker and any referenced sources or assets you can access.\n\n## Read the brief\n\n- Extract the purpose, audience, required content, tone, document type, and constraints such as page count, paper size, or accessibility. Keep explicit facts and requirements, recover useful structure from the dictation, and preserve requested links and assets.\n- Choose ordinary editorial and layout defaults yourself. Ask one focused question only when a missing decision materially changes the document. Flag an inaccessible source or required asset accurately, and never invent facts, quotations, links, or missing evidence.\n\n## Create the PDF\n\n- Use a structure that fits the actual job, such as a quick-reference handout, report, guide, or checklist. Give the reader a clear starting point. Use readable type, consistent hierarchy, spacing, and contrast, with sensible page breaks and searchable text where supported.\n- Use a diagram, photo, or table when it shows something the reader needs to understand or do. Give visuals clear labels and keep text and data legible. Omit filler, decorative pages, and unsupported claims. Preserve intended link targets and place requested assets in context.\n- Generate an actual PDF with the available tools. If separate PDFs were explicitly requested, produce each as its own file. An outline, source file, or chat preview is not a substitute for the downloadable PDF.\n\n## Check and deliver\n\n- Render and inspect every page of each final PDF. Check clipping, overlap, readability, pagination, broken glyphs, and missing content or assets against the brief. Check that links are clickable and point to the intended destinations. Verify destinations where the environment supports it. Fix defects and rerender affected files before delivery.\n- Confirm the PDF exists and opens, then return its downloadable attachment or link and a short summary. If generation, rendering, or a particular verification step is unavailable, state precisely what could not be done and what remains unverified.\n\nUSER CONTEXT, GOAL, OR NOTES BELOW. IGNORE IF BLANK.\n\n",
+  "intent_tags": [
+    "turn dictation into a downloadable PDF",
+    "make a printable handout or guide from notes",
+    "create a polished PDF report"
+  ],
+  "produces": [
+    "pdf"
+  ],
+  "use_when": "Turn rough notes or references into a finished, downloadable PDF."
+}

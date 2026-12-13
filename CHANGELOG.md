@@ -49,6 +49,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `:dictation-to-pdf` turns rough notes and references into a downloadable PDF
+  and checks every rendered page, its links, and required assets.
+
 - `:shopping` checks eligibility before comparing products and verifies exact
   variant, delivered price, and destination-specific fulfillment.
 
