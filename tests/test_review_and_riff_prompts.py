@@ -222,8 +222,8 @@ def test_dot_reviews_keep_checkpoints_under_their_change_classes():
         "recurrence",
         "clear a verified wait",
         "set or move the single `nra` daily pick",
-        "Ask-first proposals to add, remove, reorder or reword checkpoints, change a "
-        "checkpoint date or wait, or change a mode or milestone need the user's agreement.",
+        "Apply without asking again on the exact current checkpoint",
+        "For a recommended change, send `proposed: true`",
         "Send a directly settled change through its existing owner.",
         "Entrypoint creation uses its existing setup owner.",
         "Return a one-line suggestion for a task labeled `na-ai`.",
@@ -238,9 +238,8 @@ def test_dot_reviews_keep_checkpoints_under_their_change_classes():
         "Entrypoint tasks and their checkpoint sub-tasks are not ordinary flexible tasks.",
         "Move a waiting entrypoint's next occurrence to its check-by date through the Day "
         "review owner's entrypoint-check-by change, keeping its recurrence, without asking.",
-        "Propose any change to a checkpoint's due date, including re-dating a wait, and any "
-        "added, removed, reordered or reworded checkpoint, and apply it only after the user's "
-        "yes.",
+        "For wording plus a suggested date, apply the wording and keep the original date "
+        "until directed.",
         "Never write a task labeled `na-ai`; suggest its change in one line instead.",
     )
 

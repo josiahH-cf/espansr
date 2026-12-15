@@ -1,7 +1,12 @@
-"""Contract for the existing Dot Morning Review expansion."""
+"""Contracts for the Dot Morning and Night expansions."""
 
 import json
+import re
 from pathlib import Path
+
+import pytest
+
+from espansr.core.templates import Template
 
 
 def test_dot_morning_opens_day_owner_before_dispatch_and_uses_current_project_context():
@@ -65,3 +70,62 @@ def test_dot_night_saves_the_morning_position_only_after_a_yes():
     assert "Confirming starts no work and changes no task" in handoff
     assert "Without a yes, or when the owner is unavailable or refuses" in handoff
     assert "say the position was not saved" in handoff
+    assert "If the pair changed, show it again for confirmation" in handoff
+
+
+# Exercise the two rendered prompts against the same Day Review decisions.
+# A change of intent or date must never slip into a text-only edit.
+CHECKPOINT_CHANGES = {
+    "Apply without asking again": {"checkpoint-reword", "checkpoint-wait", "clear-wait"},
+    "Propose with a recommendation": {
+        "checkpoint-date",
+        "checkpoint-add",
+        "checkpoint-remove",
+        "checkpoint-reorder",
+        "mode-change",
+        "milestone-change",
+        "entrypoint-create",
+    },
+}
+
+
+@pytest.fixture(params=["dot_morning", "dot_night"])
+def planning_prompt(request):
+    path = Path(__file__).resolve().parents[1] / "templates" / f"{request.param}.json"
+    return Template.from_dict(json.loads(path.read_text(encoding="utf-8"))).render({})
+
+
+def test_both_reviews_separate_standing_edits_from_changes_in_direction(planning_prompt):
+    for rule, expected in CHECKPOINT_CHANGES.items():
+        lines = [row for row in planning_prompt.splitlines() if row.startswith(f"- {rule}")]
+        assert len(lines) == 1, rule
+        assert set(re.findall(r"`([a-z]+-[a-z-]+)`", lines[0])) == expected
+    assert "title only, keeping the same intent and date" in planning_prompt
+    assert "what you are waiting on and the check-by date" in planning_prompt
+    assert "apply the wording and keep the original date until directed" in planning_prompt
+    assert "Verify the new title before proposing the date" in planning_prompt
+    assert "omit `proposed` for direction the user already gave" in planning_prompt
+    assert "Day refuses `entrypoint-create`" in planning_prompt
+    assert "or reword checkpoints" not in planning_prompt
+    assert "or reworded checkpoint" not in planning_prompt
+
+
+def test_both_reviews_keep_partial_replies_with_the_right_question(planning_prompt):
+    assert "Keep the review ID, question ID and frame private" in planning_prompt
+    assert "Include the review ID and frame" not in planning_prompt
+    assert "only to the original owner for the exact question shown" in planning_prompt
+    assert "partial or out-of-order speech" in planning_prompt
+    assert "leave unanswered parts open" in planning_prompt
+    assert "read the current question instead of reusing an old answer" in planning_prompt
+    assert "Keep personal check-in answers with their private cloud owner" in planning_prompt
+
+
+def test_both_reviews_recover_effects_without_repeating_them(planning_prompt):
+    assert "original operation ID and identical payload" in planning_prompt
+    assert "Never send a second answer" in planning_prompt
+    assert "report an uncertain change or position as unconfirmed" in planning_prompt
+    assert "verify the saved change with `mode: follow`" in planning_prompt
+    assert "read the same task fresh without repeating the edit" in planning_prompt
+    assert "separate confirmation of the morning position" in planning_prompt
+    assert "Only an explicit Resume lifts a Stop" in planning_prompt
+    assert "Next Right Action and project link lines" in planning_prompt

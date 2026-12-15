@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- `:dot-night` and `:dot-morning` now remember changes to checkpoint wording
+  and waits without asking twice. You still decide whether to move a date
+  and where to resume in the morning.
+
 - Espansr recommendations surface Template Builder for searches about creating
   a reusable prompt or revising an existing prompt template.
 

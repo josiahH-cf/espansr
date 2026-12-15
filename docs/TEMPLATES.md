@@ -649,8 +649,17 @@ Project and task as the position the morning resumes from; otherwise it gives
 them inline and says they were not saved. Its invocation authorizes supported
 preparation and eligible work. Both prompts retain freshness, omissions, real
 deadlines, recurring-task meaning, read-only calendars and original work
-identities. For settled changes, follow the Day review owner's standing and
-ask-first checkpoint rules. Neither prompt adds a schedule or permissions.
+identities. Neither prompt adds a schedule or permissions.
+
+Both reviews use the current checkpoint from Day. A wording edit, a known
+wait with its check-by date or clearing a resolved wait needs no second
+confirmation. Morning reads back the saved result. If Night changes the
+wording and suggests a different date, the original date stays in place
+until you choose. Either review asks for your decision before adding,
+removing, reordering or redating checkpoints, changing a mode or milestone,
+or creating an entrypoint, unless you already gave that direction. Saving
+the morning position takes its own confirmation. Private check-ins stay
+separate and Day alone writes the two Daily Note slots.
 
 ## OA Stability Check
 
