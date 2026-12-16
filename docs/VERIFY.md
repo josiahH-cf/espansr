@@ -4,11 +4,11 @@ Use this checklist after installing from a fresh checkout or after changing setu
 
 CI runs the full suite on native Linux, macOS, and Windows. On Linux/Python
 3.12, macOS, and Windows it also runs `scripts/verify_install.py`: a fresh
-install into a path with spaces, actual Git pull/push with local edits, repeat
+install into a path with spaces, a maintainer publishes to a local fixture and consumers pull with local edits, repeat
 installation, starter upgrades, preserved custom templates and preferences,
 exact prompt copying through Qt, and maximization, reopening, and pane resizing
 of both windows on Qt's offscreen platform. It also retains custom clipboard
-timing in host mode through Git sync/reinstall and in workstation mode through
+timing in host mode through shared Sync and in workstation mode through
 another refresh. The canary uses a temporary home and a
 local Git remote, cleans them up, and restores the Windows runner's user PATH.
 It skips Espanso runtime installation and desktop typing; those require a real
@@ -235,7 +235,7 @@ where Espanso expands text:
 
 - `:aopen` opens the full espansr editor.
 - `:coms` opens the commands popup and closes with `Esc`.
-- `:sync` runs `espansr sync` (pull, commit and push local changes, reinstall)
+- `:sync` runs `espansr sync` (pull shared starters from official main)
   through the console entry point so its progress is visible.
 
 ### Clipboard after an expansion
@@ -278,10 +278,7 @@ shows `(local only)`, the trigger expands, and `:coms` shows the Local only
 note. With a template remote, `espansr push` leaves the prompt out of the
 remote and `espansr pull` leaves it unchanged. Delete the last line of a
 local-only file and run `espansr push`: it refuses, names the file, and sends
-nothing; restore the line and it pushes the rest. A local-only template placed
-in the install checkout makes `espansr sync` warn `Not committed: ... Move it
-to` your template store, and `espansr sync` neither commits nor pushes it
-(other Git tools in that checkout still can).
+nothing; restore the line and it pushes the rest. Keep custom templates in the live store. Sync applies official definitions while preserving local-only shortcuts. Use the legacy remote or maintainer tests to verify privacy at the explicit publishing boundary.
 
 ## 6. Developer Checks
 

@@ -111,18 +111,6 @@ def isolated_config_env(tmp_path):
 
 
 @pytest.fixture(autouse=True)
-def _no_auto_pull():
-    """Never let a CLI handler auto-pull the developer's real template remote.
-
-    ``cmd_doctor``, ``cmd_validate``, ``cmd_list`` and ``cmd_gui`` all call
-    ``_auto_pull_if_configured`` unconditionally; tests that cover the pull
-    itself drive ``RemoteManager`` directly.
-    """
-    with patch("espansr.__main__._auto_pull_if_configured", lambda: None):
-        yield
-
-
-@pytest.fixture(autouse=True)
 def _mock_restart_espanso():
     """Prevent tests from invoking the real Espanso daemon.
 

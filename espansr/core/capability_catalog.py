@@ -75,7 +75,7 @@ def source_revision(root: Path) -> str | None:
 
         def git(*args):
             return subprocess.run(
-                ["git", "-C", str(root), *args],
+                ["git", "--no-optional-locks", "-C", str(root), *args],
                 capture_output=True,
                 text=True,
                 timeout=10,
@@ -211,7 +211,7 @@ def build_catalog(
         raise ValueError("source revision must be a full Git object identity")
     # Local-only definitions (marked in the source or in the installed copy) are
     # private like installed-only ones: no entry, metadata or bytes; only counted.
-    local_only, private_capabilities = _local_only_definitions(source_root, installed_root)
+    local_only, private_capabilities, _ = _local_only_definitions(source_root, installed_root)
     preserved: set = set()
     if installed_root is not None:
         try:
@@ -419,33 +419,52 @@ class PublicationWithdrawalFailed(OSError):
     """The retained publication describes a template now marked local only and stays on disk."""
 
 
-def _not_shareable(root: Path) -> set:
-    """Top-level definition names marked local only, or with ``local_only`` set but not false."""
-    return {p.name for p in Path(root).glob("*.json") if is_kept_private(p)}
-
-
-def _local_only_definitions(source_root: Path, installed_root: Path | None) -> tuple[set, set]:
-    """Top-level definition names kept private, and the capabilities they own."""
+def _local_only_definitions(
+    source_root: Path, installed_root: Path | None
+) -> tuple[set[str], set[str], set[str]]:
+    """Find private definition identities, including shortcuts moved into a local folder."""
     source_root = Path(source_root)
-    names = _not_shareable(source_root)
+    paths = list(source_root.glob("*.json"))
     if installed_root is not None:
-        names |= _not_shareable(installed_root)
-    capabilities = set()
-    for name in names:
-        capability = Path(name).stem
-        for root in (source_root, installed_root):
-            try:
-                data = json.loads((Path(root) / name).read_bytes().decode("utf-8-sig"))
-            except (OSError, TypeError, ValueError):
-                continue
-            if isinstance(data, dict):
-                capability = data.get("capability_id") or capability
-                break
-        capabilities.add(capability)
-    return names, capabilities
+        paths += [
+            path
+            for path in installed_root.glob("**/*.json")
+            if not {"_versions", "_meta", ".git"}.intersection(
+                path.relative_to(installed_root).parts
+            )
+        ]
+    names, capabilities, triggers = set(), set(), set()
+
+    def identity(path: Path) -> tuple[str, str]:
+        try:
+            data = json.loads(path.read_bytes().decode("utf-8-sig"))
+        except (OSError, ValueError):
+            return path.stem, ""
+        if not isinstance(data, dict):
+            return path.stem, ""
+        capability, trigger = data.get("capability_id"), data.get("trigger")
+        return (
+            capability if isinstance(capability, str) and capability else path.stem,
+            trigger.strip() if isinstance(trigger, str) else "",
+        )
+
+    for path in paths:
+        if is_kept_private(path):
+            capability, trigger = identity(path)
+            names.add(path.name)
+            capabilities.add(capability)
+            if trigger:
+                triggers.add(trigger)
+    if names:
+        for path in source_root.glob("*.json"):
+            capability, trigger = identity(path)
+            if path.name in names or capability in capabilities or trigger in triggers:
+                names.add(path.name)
+                capabilities.add(capability)
+    return names, capabilities, triggers
 
 
-def _describes_private(published: Any, names: set, capabilities: set) -> bool:
+def _describes_private(published: Any, names: set, capabilities: set, triggers: set) -> bool:
     """Whether a publication has an entry for a private template, capability, or its workflow."""
     template_ids = {f"template:{Path(name).stem}" for name in names}
     for entry in published.get("entries", []) if isinstance(published, dict) else []:
@@ -455,6 +474,7 @@ def _describes_private(published: Any, names: set, capabilities: set) -> bool:
         if (
             entry.get("id") in template_ids
             or entry.get("capability_id") in capabilities
+            or entry.get("trigger") in triggers
             or capabilities.intersection(n.get("capability") for n in nodes if isinstance(n, dict))
         ):
             return True
@@ -536,9 +556,10 @@ def _publish_catalog(
         else:
             status = "last complete publication retained"
         raise qualification_error(catalog, status)
-    atomic_write_bytes(
-        _definition_path(installed_root, PUBLICATION_PATH), canonical_bytes(catalog) + b"\n"
-    )
+    path = _definition_path(installed_root, PUBLICATION_PATH)
+    content = canonical_bytes(catalog) + b"\n"
+    if not path.is_file() or path.read_bytes() != content:
+        atomic_write_bytes(path, content)
     return catalog
 
 

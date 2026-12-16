@@ -8,6 +8,7 @@ import logging
 import re
 import shlex
 import subprocess
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path, PureWindowsPath
 from typing import Optional
@@ -24,7 +25,7 @@ from espansr.core.platform import (
     is_windows,
     is_wsl2,
 )
-from espansr.core.templates import get_template_manager
+from espansr.core.templates import Template, get_template_manager
 from espansr.integrations.validate import validate_all
 
 logger = logging.getLogger(__name__)
@@ -419,7 +420,7 @@ def _build_posix_console_launch_params(
     import shutil
 
     command = shlex.join([executable, *args])
-    label = " ".join(args) if args else Path(executable).name
+    label = log_path.stem
 
     if get_platform() == "macos":
         launch = shlex.join(
@@ -453,8 +454,11 @@ def _build_posix_console_launch_params(
 
 def _write_match_file(output_path: Path, content: dict) -> None:
     """Serialize an Espanso match mapping and replace ``output_path`` atomically."""
-    text = yaml.dump(content, default_flow_style=False, allow_unicode=True)
-    atomic_write_bytes(output_path, text.encode("utf-8"))
+    atomic_write_bytes(output_path, _match_yaml(content))
+
+
+def _match_yaml(content: dict) -> bytes:
+    return yaml.dump(content, default_flow_style=False, allow_unicode=True).encode("utf-8")
 
 
 def _generate_gui_trigger_file(
@@ -463,6 +467,7 @@ def _generate_gui_trigger_file(
     trigger: str,
     gui_args: Optional[list[str]] = None,
     match_dir: Optional[Path] = None,
+    pin_python: bool = False,
 ) -> bool:
     """Generate a managed Espanso shell trigger that launches a GUI surface.
 
@@ -490,13 +495,17 @@ def _generate_gui_trigger_file(
     wsl_windows_host = is_wsl2() and _is_windows_side_wsl_path(match_dir.parent)
 
     # Resolve executable and argument vector.
-    binary = shutil.which("espansr")
+    # Installer setup runs inside the new venv. The shortcut must use that
+    # interpreter even when a legacy espansr executable is still first on PATH.
+    binary = None if pin_python else shutil.which("espansr")
     executable, args = _resolve_gui_command(
         binary,
         sys.executable,
         gui_args,
         wsl_windows_host=wsl_windows_host,
     )
+    if pin_python:
+        args.insert(0, "-I")
 
     # Build platform-specific shell command.
     if wsl_windows_host:
@@ -537,7 +546,7 @@ def _generate_gui_trigger_file(
         return False
 
 
-def generate_launcher_file(match_dir: Optional[Path] = None) -> bool:
+def generate_launcher_file(match_dir: Optional[Path] = None, *, pin_python: bool = False) -> bool:
     """Generate espansr-launcher.yml with a shell trigger to launch the full GUI."""
     config = get_config()
     trigger = config.espanso.launcher_trigger or ":aopen"
@@ -545,35 +554,21 @@ def generate_launcher_file(match_dir: Optional[Path] = None) -> bool:
         filename=LAUNCHER_FILE_NAME,
         trigger=trigger,
         match_dir=match_dir,
+        pin_python=pin_python,
     )
 
 
-def generate_commands_popup_file(match_dir: Optional[Path] = None) -> bool:
+def generate_commands_popup_file(
+    match_dir: Optional[Path] = None, *, pin_python: bool = False
+) -> bool:
     """Generate espansr-commands.yml with the hardcoded :coms popup trigger."""
     return _generate_gui_trigger_file(
         filename=COMMANDS_POPUP_FILE_NAME,
         trigger=COMMANDS_POPUP_TRIGGER,
         gui_args=["--view", "commands", *(["--from-espanso"] if is_windows() else [])],
         match_dir=match_dir,
+        pin_python=pin_python,
     )
-
-
-def _resolve_subcommand(
-    binary: Optional[str],
-    python_executable: str,
-    subcommand_args: list[str],
-    *,
-    wsl_windows_host: bool = False,
-) -> tuple[str, list[str]]:
-    """Resolve the executable and argv used to run ``espansr <subcommand>``.
-
-    Unlike :func:`_resolve_gui_command`, this targets the *console* entrypoint
-    (no pythonw.exe) so long-running commands like ``sync`` show their progress
-    in a window — the whole point of running them over RustDesk/RDP.
-    """
-    if binary:
-        return binary, list(subcommand_args)
-    return python_executable, ["-m", "espansr", *subcommand_args]
 
 
 def _generate_subcommand_trigger_file(
@@ -594,7 +589,6 @@ def _generate_subcommand_trigger_file(
     Returns:
         True if the file was written successfully, False otherwise.
     """
-    import shutil
     import sys
 
     if match_dir is None:
@@ -606,13 +600,8 @@ def _generate_subcommand_trigger_file(
     # still invokes the WSL executable through wsl.exe.
     wsl_windows_host = is_wsl2() and _is_windows_side_wsl_path(match_dir.parent)
 
-    binary = shutil.which("espansr")
-    executable, args = _resolve_subcommand(
-        binary,
-        sys.executable,
-        subcommand_args,
-        wsl_windows_host=wsl_windows_host,
-    )
+    # A PATH shim may belong to an older, write-capable installation.
+    executable, args = sys.executable, ["-I", "-m", "espansr", *subcommand_args]
 
     # The result of a subcommand must stay readable after it finishes: on
     # Windows the command runs inside a PowerShell window that stays open, on
@@ -665,7 +654,8 @@ def generate_sync_file(match_dir: Optional[Path] = None) -> bool:
     return _generate_subcommand_trigger_file(
         filename=SYNC_FILE_NAME,
         trigger=trigger,
-        subcommand_args=["sync"],
+        # A legacy parser rejects this flag before entering its old Git path.
+        subcommand_args=["sync", "--official"],
         match_dir=match_dir,
     )
 
@@ -733,7 +723,9 @@ def _sync_bundled_templates_before_espanso(
 # Espanso daemon restart. Public API: sync_to_espanso().
 
 
-def _publish_capability_catalog(bundled_dir: Optional[Path], templates_dir: Path) -> str:
+def _publish_capability_catalog(
+    bundled_dir: Optional[Path], templates_dir: Path, *, revision: str | None = None
+) -> str:
     """Publish the capability catalog; return what to tell the user ("" when it qualified).
 
     Publication qualification is separate from trigger generation. Local edits
@@ -747,11 +739,16 @@ def _publish_capability_catalog(bundled_dir: Optional[Path], templates_dir: Path
         source_revision,
     )
     from espansr.core.catalog_update import CatalogPreflightError
+    from espansr.core.shared_sync import select_bundle
     from espansr.core.templates import get_bundled_templates_dir
 
-    canonical_root = bundled_dir or get_bundled_templates_dir()
     try:
-        publish_catalog(canonical_root, templates_dir, revision=source_revision(canonical_root))
+        if bundled_dir is None:
+            canonical_root, revision = select_bundle(get_bundled_templates_dir(), templates_dir)
+        else:
+            canonical_root = bundled_dir
+            revision = revision or source_revision(canonical_root)
+        publish_catalog(canonical_root, templates_dir, revision=revision)
     except PublicationWithdrawn:
         return (
             "Capability catalog withdrawn: it still described a template now marked local "
@@ -769,6 +766,37 @@ def _publish_capability_catalog(bundled_dir: Optional[Path], templates_dir: Path
             return "Capability catalog drift/unavailable; last complete publication retained."
         return "Capability catalog drift/unavailable; none is published until it is complete."
     return ""
+
+
+def _template_matches(templates: Iterable[Template]) -> list[dict]:
+    matches = []
+    for template in templates:
+        variables = template.variables or []
+        entry = {
+            "trigger": template.trigger,
+            "replace": _convert_to_espanso_placeholders(template.content, variables),
+        }
+        if variables:
+            entry["vars"] = [_build_espanso_var_entry(var) for var in variables]
+        matches.append(entry)
+    return matches
+
+
+def render_matches(templates: Iterable[Template]) -> bytes | None:
+    """Render the managed expansion file for a preflighted set of templates."""
+    matches = _template_matches(
+        sorted(templates, key=lambda item: (item.name.lower(), item.trigger))
+    )
+    return _match_yaml({"matches": matches}) if matches else None
+
+
+def reload_managed_matches() -> bool:
+    """Reload where Espanso cannot reliably detect match-file changes."""
+    if is_wsl2():
+        return _restart_espanso_wsl2()
+    if is_windows() and _find_espanso_executable() is not None:
+        return restart_espanso()
+    return True
 
 
 def sync_to_espanso(
@@ -797,6 +825,22 @@ def sync_to_espanso(
     Returns:
         True if sync was successful, False otherwise.
     """
+    if dry_run:
+        return _publish_live_templates(dry_run, update_bundled, templates_dir, bundled_dir)
+    from espansr.core.shared_sync import SyncError, shared_store_lock
+
+    try:
+        live = templates_dir or get_template_manager().templates_dir
+        with shared_store_lock(live):
+            return _publish_live_templates(dry_run, update_bundled, templates_dir, bundled_dir)
+    except (OSError, SyncError):
+        print("Could not lock the template store for local publish. Check access and retry.")
+        return False
+
+
+def _publish_live_templates(
+    dry_run: bool, update_bundled: bool, templates_dir: Path | None, bundled_dir: Path | None
+) -> bool:
     global _last_sync_count
     _last_sync_count = 0
 
@@ -830,19 +874,7 @@ def sync_to_espanso(
         return False
 
     template_manager = get_template_manager()
-    matches = []
-
-    for template in template_manager.iter_with_triggers():
-        replace_text = _convert_to_espanso_placeholders(template.content, template.variables or [])
-        match_entry: dict = {
-            "trigger": template.trigger,
-            "replace": replace_text,
-        }
-
-        if template.variables:
-            match_entry["vars"] = [_build_espanso_var_entry(var) for var in template.variables]
-
-        matches.append(match_entry)
+    matches = _template_matches(template_manager.iter_with_triggers())
 
     output_path = match_dir / "espansr.yml"
 
@@ -1006,7 +1038,7 @@ def _wait_for_espanso_running(
     return False
 
 
-def _restart_espanso_wsl2() -> None:
+def _restart_espanso_wsl2() -> bool:
     """Restart the Windows-side Espanso from WSL2 and verify it came back up."""
     try:
         _run_detached(
@@ -1024,10 +1056,11 @@ def _restart_espanso_wsl2() -> None:
         )
         if result.returncode == 0 and _wait_for_espanso_running(_WSL_STATUS_ARGV):
             print("Espanso restarted successfully.")
-            return
+            return True
     except (OSError, subprocess.SubprocessError):
         pass
     print("Note: Run 'espanso restart' from Windows PowerShell to reload triggers.")
+    return False
 
 
 def _find_espanso_executable() -> str | None:

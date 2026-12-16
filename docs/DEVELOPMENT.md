@@ -113,7 +113,7 @@ tests/                      pytest suite; conftest.py defaults Qt to offscreen
 Autouse fixtures in `tests/conftest.py` keep the suite away from the developer's
 machine: the config directory (`APPDATA` and `XDG_CONFIG_HOME`) points at a
 per-test temporary directory, the command shim helpers and Espanso restarts
-are stubbed, and the template-remote auto-pull is a no-op. A test that must
+are stubbed. Template remotes are only used in explicit legacy operations. A test that must
 exercise the real shim helpers opts out with the `real_command_shim` marker.
 `templates/_versions/` is created only when a version is written and is
 gitignored. Dedicated files cover bundled-note invariants

@@ -4,7 +4,7 @@ This file is the lightweight agent entrypoint for `espansr`.
 
 ## Project
 
-`espansr` is a Python 3.11+ CLI and GUI manager for Espanso text expansion templates. It stores editable templates as JSON, validates them, publishes managed Espanso YAML, and supports optional Git-backed template sync.
+`espansr` is a Python 3.11+ CLI and GUI manager for Espanso text expansion templates. It stores editable templates as JSON, validates them, publishes managed Espanso YAML, and supports pull-only shared starters and optional legacy template remotes.
 
 ## Product Surface
 
@@ -40,7 +40,7 @@ Routine work in this repository only needs clear scope, focused edits, normal te
 
 ## Install and Reinstall
 
-- "Reinstall" means `espansr refresh`, which reruns `install.ps1` on Windows or `install.sh` on Linux, macOS, and WSL2. `espansr sync` pulls, commits and pushes local changes, and then reinstalls. `espansr publish` only re-syncs templates to Espanso and is not a reinstall.
+- "Reinstall" means `espansr refresh`, which reruns `install.ps1` on Windows or `install.sh` on Linux, macOS, and WSL2. `espansr sync` pulls shared starters from official GitHub main and applies them locally. Use `espansr publish` to render live templates to Espanso. Maintainer publishing uses the explicit delivery flow below.
 - When asked to reinstall, run `espansr refresh`, never a lighter step, and name the exact command you ran in your report.
 - After any step that restarts Espanso, run `espansr doctor` and confirm it reports `Espanso process: running independently`. A Windows daemon left inside the calling program's process group stops, with every trigger, when that program closes.
 

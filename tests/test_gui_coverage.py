@@ -2,11 +2,9 @@
 
 Covers mouse selection on the workflow diagram, the auto-layout fallback for
 manifests with only partial x/y hints, the repo-sync worker behind the main
-window's Sync button (with subprocess.run stubbed so no git or installer
-runs), and the :coms popup's per-command Packet button.
+window's Sync button, and the :coms popup's per-command Packet button.
 """
 
-import subprocess
 from unittest.mock import patch
 
 from PyQt6.QtCore import QPointF, Qt
@@ -80,75 +78,6 @@ def test_layout_falls_back_to_auto_when_hints_partial():
 
 
 # ── Repo sync worker ─────────────────────────────────────────────────────────
-
-
-def _fake_run(args, **_kwargs):
-    """Answer the git and installer calls _run_sync makes as a clean, current checkout."""
-    stdout = ""
-    if "--is-inside-work-tree" in args:
-        stdout = "true\n"
-    elif "rev-list" in args:
-        stdout = "0\n"
-    return subprocess.CompletedProcess(args, 0, stdout=stdout, stderr="")
-
-
-def _record_fake_checkout(tmp_path):
-    """Record install metadata (in the isolated config dir) for a stub checkout."""
-    from espansr.core.install_meta import record_install_meta
-
-    repo = tmp_path / "checkout"
-    repo.mkdir()
-    (repo / "install.sh").write_text("#!/bin/sh\n", encoding="utf-8")
-    record_install_meta(repo, installer="install.sh", platform="linux")
-    return repo
-
-
-def test_repo_sync_worker_reports_result(tmp_path, qtbot):
-    from espansr.ui.main_window import _RepoSyncWorker
-
-    repo = _record_fake_checkout(tmp_path)
-    received = []
-    worker = _RepoSyncWorker()
-    worker.finished.connect(received.append)
-
-    with (
-        patch("subprocess.run", side_effect=_fake_run) as run,
-        patch("espansr.__main__.shutil.which", return_value="/usr/bin/git"),
-        patch("espansr.__main__.get_platform", return_value="linux"),
-        patch("espansr.__main__._notify_refresh_ok"),
-    ):
-        worker.run()
-
-    assert received == [0]
-    commands = [call.args[0] for call in run.call_args_list]
-    assert ["git", "-C", str(repo), "pull", "--rebase"] in commands
-    assert commands[-1] == ["bash", str(repo / "install.sh")]
-    assert not any("push" in command for command in commands)  # nothing to push
-
-    # A failing _run_sync is reported as rc 1 rather than raising out of the thread.
-    with patch("espansr.__main__._run_sync", side_effect=RuntimeError("boom")):
-        worker.run()
-    assert received == [0, 1]
-
-
-def test_repo_sync_button_reports_outcome_in_status_bar(make_window, tmp_path, qtbot):
-    _record_fake_checkout(tmp_path)
-    window = make_window(Config())
-
-    with (
-        patch("subprocess.run", side_effect=_fake_run),
-        patch("espansr.__main__.shutil.which", return_value="/usr/bin/git"),
-        patch("espansr.__main__.get_platform", return_value="linux"),
-        patch("espansr.__main__._notify_refresh_ok"),
-        patch.object(window._browser, "refresh"),
-    ):
-        window._sync_repo_btn.click()
-        assert not window._sync_repo_btn.isEnabled()
-        qtbot.waitUntil(window._sync_repo_btn.isEnabled, timeout=10000)
-
-    assert window.statusBar().currentMessage() == (
-        "Sync complete: pulled latest, pushed local changes, and reinstalled"
-    )
 
 
 # ── :coms popup packet button ────────────────────────────────────────────────

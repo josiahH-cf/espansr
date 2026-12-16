@@ -1,9 +1,8 @@
 """espansr never shares a local-only prompt; it still expands on this machine.
 
 ``local_only: true`` keeps a template out of every surface that shares it:
-the template Git remote, the install checkout's ``espansr sync`` commit and
-push, ``scripts/deliver.py``, and the capability catalog that connected tools
-read as context. Import preserves the flag, bundled reconciliation never
+the optional template Git remote, ``scripts/deliver.py``, and the capability
+catalog that connected tools read as context. Import preserves the flag, and reconciliation never
 overwrites or retires a local-only copy, and the editor and ``:coms`` show it.
 Git checks run against real repositories and bare remotes.
 """
@@ -536,121 +535,6 @@ def test_push_keeps_a_local_only_template_private_even_when_it_does_not_parse(re
     remote.push()
     assert _remote_files(bare) == [".gitignore", "greeting.json"]
     assert "PRIVATE" not in _history(bare)
-
-
-# ── Install checkout (espansr sync / :sync) ──────────────────────────────────
-
-
-@pytest.fixture()
-def checkout(tmp_path, git_identity):
-    upstream, repo = tmp_path / "upstream.git", tmp_path / "checkout"
-    subprocess.run(
-        ["git", "init", "--bare", "-b", "main", str(upstream)], check=True, capture_output=True
-    )
-    subprocess.run(
-        ["git", "clone", "-q", str(upstream), str(repo)], check=True, capture_output=True
-    )
-    _git(repo, "checkout", "-q", "-B", "main")
-    _write(repo / "templates" / "shared.json", "Shared")
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-q", "-m", "init")
-    _git(repo, "push", "-q", "-u", "origin", "main")
-    return repo, upstream
-
-
-def _sync(repo: Path) -> bool:
-    import espansr.__main__ as cli
-
-    return cli._sync_repository(repo, no_push=False)
-
-
-def test_sync_commits_and_pushes_everything_except_local_only_templates(checkout, capsys):
-    repo, upstream = checkout
-    _write(repo / "templates" / "shared.json", "Shared", note="edited")
-    _secret(repo / "templates" / "secret_plan.json")
-    assert _sync(repo) is True
-    assert _remote_files(upstream) == ["templates/shared.json"]
-    shared = subprocess.run(
-        ["git", "--git-dir", str(upstream), "show", "main:templates/shared.json"],
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout
-    assert "edited" in shared
-    assert "?? templates/secret_plan.json" in _git(repo, "status", "--porcelain")
-    out = capsys.readouterr().out
-    assert "Not committed: templates/secret_plan.json is local only. Move it to " in out
-
-
-def test_sync_with_only_local_only_changes_commits_nothing_and_still_reinstalls(checkout):
-    repo, upstream = checkout
-    before = _git(repo, "rev-parse", "HEAD")
-    _secret(repo / "templates" / "secret_plan.json")
-    assert _sync(repo) is True
-    assert _git(repo, "rev-parse", "HEAD") == before
-    assert _remote_files(upstream) == ["templates/shared.json"]
-
-
-def test_sync_never_pushes_an_unpushed_commit_that_contains_a_local_only_template(checkout, capsys):
-    repo, upstream = checkout
-    _secret(repo / "templates" / "secret_plan.json")
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-q", "-m", "oops")
-    assert _sync(repo) is True  # reinstall still proceeds
-    assert _remote_files(upstream) == ["templates/shared.json"]
-    out = capsys.readouterr().out
-    assert "Not pushing: unpushed commits include local-only templates:" in out
-    assert "templates/secret_plan.json" in out
-
-
-def test_sync_keeps_a_hand_staged_local_only_template_out_of_the_commit(checkout):
-    repo, upstream = checkout
-    _write(repo / "templates" / "shared.json", "Shared", note="edited")
-    _secret(repo / "templates" / "secret_plan.json")
-    _git(repo, "add", "-A")  # staged by habit before syncing
-    assert _sync(repo) is True
-    assert _remote_files(upstream) == ["templates/shared.json"]
-    assert "edited" in _git(upstream, "show", "main:templates/shared.json")
-    assert "PRIVATE-CONTENT-123" not in _history(upstream)
-    assert "?? templates/secret_plan.json" in _git(repo, "status", "--porcelain")
-
-
-@pytest.mark.parametrize("cover_up", ["removed-by-a-later-commit", "renamed-on-disk"])
-def test_sync_never_pushes_history_that_still_carries_a_local_only_version(
-    checkout, capsys, cover_up
-):
-    repo, upstream = checkout
-    secret = _secret(repo / "templates" / "secret_plan.json")
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-q", "-m", "oops")
-    if cover_up == "removed-by-a-later-commit":
-        _git(repo, "rm", "-q", "--cached", "templates/secret_plan.json")
-        _git(repo, "commit", "-q", "-m", "remove it")
-    else:
-        secret.rename(secret.with_name("renamed_plan.json"))
-    assert _sync(repo) is True  # reinstall still proceeds
-    assert "PRIVATE-CONTENT-123" not in _history(upstream)
-    out = capsys.readouterr().out
-    assert "Not pushing: unpushed commits include local-only templates:" in out
-    assert "  templates/secret_plan.json" in out
-    assert "reset --soft origin/main" in out
-    _git(repo, "reset", "-q", "--soft", "origin/main")  # the fix the message names
-    assert _sync(repo) is True
-    assert "PRIVATE-CONTENT-123" not in _history(upstream)
-    assert "Not pushing" not in capsys.readouterr().out
-
-
-def test_sync_leaves_a_tracked_template_marked_local_only_unpublished(checkout):
-    repo, upstream = checkout
-    _write(repo / "templates" / "shared.json", "Shared", local_only=True, note="private edit")
-    assert _sync(repo) is True
-    published = subprocess.run(
-        ["git", "--git-dir", str(upstream), "show", "main:templates/shared.json"],
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout
-    assert "private edit" not in published and "local_only" not in published
 
 
 # ── Delivery route and bundled invariant ─────────────────────────────────────

@@ -15,7 +15,8 @@ CLAUDE = (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
 
 def test_agents_defines_reinstall_as_refresh():
     assert '"Reinstall" means `espansr refresh`' in AGENTS
-    assert "`espansr publish` only re-syncs templates to Espanso and is not a reinstall." in AGENTS
+    assert "Use `espansr publish` to render live templates to Espanso." in AGENTS
+    assert "`espansr sync` pulls shared starters from official GitHub main" in AGENTS
     assert "`Espanso process: running independently`" in AGENTS
 
 

@@ -45,7 +45,7 @@ def _run(tmp_path, *, espanso_dir, launcher=True, popup=True, sync_file=True, pu
         patch("espansr.__main__.generate_launcher_file", return_value=launcher),
         patch("espansr.__main__.generate_commands_popup_file", return_value=popup),
         patch("espansr.__main__.generate_sync_file", return_value=sync_file),
-        patch("espansr.integrations.espanso.sync_to_espanso", return_value=publish),
+        patch("espansr.integrations.espanso.reload_managed_matches", side_effect=[publish, True]),
     ):
         return cmd_setup(None)
 
@@ -67,9 +67,9 @@ def test_setup_reports_failed_launcher_and_returns_1(tmp_path, capsys):
     assert _run(tmp_path, espanso_dir=espanso_dir, launcher=False) == 1
     out = capsys.readouterr().out
     assert "Launcher: failed" in out
-    assert "Commands popup: generated" in out
-    assert "Sync trigger: generated" in out
+    assert "Sync trigger: generated" not in out
     assert "Launcher: generated" not in out
+    assert not (espanso_dir / "match" / "espansr.yml").exists()
 
 
 def test_setup_reports_failed_sync_trigger_and_returns_1(tmp_path, capsys):
@@ -84,9 +84,9 @@ def test_setup_publish_failure_returns_1(tmp_path, capsys):
     espanso_dir.mkdir()
     assert _run(tmp_path, espanso_dir=espanso_dir, publish=False) == 1
     out = capsys.readouterr().out
-    assert "Publish: failed" in out
-    # The remaining steps still run so the report is complete.
-    assert "Command shim:" in out
+    assert "Espanso could not reload" in out
+    assert "Command shim:" not in out
+    assert not (espanso_dir / "match" / "espansr.yml").exists()
 
 
 def test_setup_without_espanso_skips_and_returns_0(tmp_path, capsys):

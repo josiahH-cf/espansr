@@ -231,10 +231,7 @@ def test_cmd_gui_commands_view_launches_popup():
 
     args = argparse.Namespace(view="commands")
 
-    with (
-        patch("espansr.__main__._auto_pull_if_configured"),
-        patch("espansr.ui.commands_popup.launch_commands_popup") as mock_popup,
-    ):
+    with (patch("espansr.ui.commands_popup.launch_commands_popup") as mock_popup,):
         result = cmd_gui(args)
 
     assert result == 0
@@ -247,10 +244,7 @@ def test_cmd_gui_main_view_launches_editor():
 
     args = argparse.Namespace(view="main")
 
-    with (
-        patch("espansr.__main__._auto_pull_if_configured"),
-        patch("espansr.ui.main_window.launch") as mock_launch,
-    ):
+    with (patch("espansr.ui.main_window.launch") as mock_launch,):
         result = cmd_gui(args)
 
     assert result == 0

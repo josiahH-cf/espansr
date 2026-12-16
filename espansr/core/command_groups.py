@@ -521,8 +521,8 @@ _CUES = {
         "You want to remember the commands and useful combinations available.",
     ),
     "espansr-sync": (
-        "Update installation",
-        "You want to pull, push local changes, and reinstall this machine.",
+        "Update shared starters",
+        "You want the latest official starters with your local shortcuts preserved.",
     ),
 }
 

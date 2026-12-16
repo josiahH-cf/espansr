@@ -7,7 +7,6 @@ Tests use temporary git repos to verify real git operations.
 import json
 import os
 import subprocess
-from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -566,19 +565,12 @@ class TestSyncCommandLanes:
         from espansr.__main__ import cmd_publish
 
         with (
-            patch("espansr.__main__._get_bundled_dir", return_value=Path("bundled")),
             patch("espansr.integrations.espanso.sync_to_espanso", return_value=True) as mock_sync,
-            patch("espansr.__main__._auto_pull_if_configured") as mock_auto_pull,
         ):
             code = cmd_publish(argparse.Namespace(dry_run=True))
 
         assert code == 0
-        mock_auto_pull.assert_not_called()
-        mock_sync.assert_called_once_with(
-            dry_run=True,
-            update_bundled=True,
-            bundled_dir=Path("bundled"),
-        )
+        mock_sync.assert_called_once_with(dry_run=True)
 
     def test_pull_refreshes_espanso_output_after_remote_pull(self, capsys):
         """pull is the daily remote-down lane: pull remote, then refresh Espanso."""
