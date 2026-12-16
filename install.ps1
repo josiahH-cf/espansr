@@ -276,7 +276,7 @@ function Test-LegacyVenvScriptsEntry {
 }
 
 function Update-PathEntries {
-    # Drop legacy venv Scripts entries and append the launcher directory at the END.
+    # Put the Espansr-only launcher ahead of legacy espansr.exe entries on the user PATH.
     param([string[]]$Entries)
     $kept = @()
     foreach ($entry in $Entries) {
@@ -285,8 +285,7 @@ function Update-PathEntries {
         if ($entry.TrimEnd('\', '/') -ieq $LauncherDir.TrimEnd('\', '/')) { continue }
         $kept += $entry
     }
-    $kept += $LauncherDir
-    return $kept
+    return @($LauncherDir) + $kept
 }
 
 function Write-LauncherCmd {
@@ -304,7 +303,21 @@ function Write-LauncherCmd {
             $encoding = [System.Text.Encoding]::Default
         }
     }
-    [System.IO.File]::WriteAllText($Path, $content, $encoding)
+    $pending = Join-Path (Split-Path -Parent $Path) ([System.IO.Path]::GetRandomFileName())
+    try {
+        [System.IO.File]::WriteAllText($pending, $content, $encoding)
+        if ([System.IO.File]::Exists($Path)) {
+            [System.IO.File]::Replace($pending, $Path, [NullString]::Value)
+        }
+        else {
+            [System.IO.File]::Move($pending, $Path)
+        }
+    }
+    finally {
+        if ([System.IO.File]::Exists($pending)) {
+            [System.IO.File]::Delete($pending)
+        }
+    }
 }
 
 function Ensure-UserPathEntry {
@@ -326,13 +339,13 @@ function Ensure-UserPathEntry {
         if ($legacy.Count -gt 0) {
             Ok "Removed legacy venv Scripts entry from Windows user PATH: $($legacy -join ', ')"
         }
-        Ok "Appended $LauncherDir to Windows user PATH"
+        Ok "Put $LauncherDir first on Windows user PATH"
     }
     catch {
         Warn "Could not update Windows user PATH automatically: $($_.Exception.Message)"
         Info "To add it manually, run:"
         Write-Host ""
-        Write-Host "  [Environment]::SetEnvironmentVariable('PATH', [Environment]::GetEnvironmentVariable('PATH', 'User') + `";$LauncherDir`", 'User')" -ForegroundColor White
+        Write-Host "  [Environment]::SetEnvironmentVariable('PATH', `"$LauncherDir;`" + [Environment]::GetEnvironmentVariable('PATH', 'User'), 'User')" -ForegroundColor White
         Write-Host ""
     }
 }
@@ -423,25 +436,6 @@ if ($EspansoJustStarted) {
     Start-Sleep -Seconds 2
 }
 
-# Launcher + PATH setup (before setup so `espansr setup` reports the launcher state)
-
-try {
-    New-Item -ItemType Directory -Force -Path $LauncherDir | Out-Null
-    Write-LauncherCmd -Path $LauncherCmd -Target $VenvCmd
-    Ok "Launcher written: $LauncherCmd"
-}
-catch {
-    Warn "Could not write the launcher at $LauncherCmd`: $($_.Exception.Message)"
-}
-
-$env:PATH = ((Update-PathEntries -Entries @($env:PATH -split ";")) -join ";")
-Ok "Session PATH: launcher directory appended, legacy venv Scripts entries removed"
-
-Ensure-UserPathEntry
-
-Info "This updates the Windows user PATH only. WSL PATH and shell aliases are separate."
-Info "Open a new terminal for persistent PATH changes to take effect."
-
 # Post-install setup
 
 Info "Running post-install setup..."
@@ -464,6 +458,25 @@ if ($LASTEXITCODE -eq 0) {
 else {
     Warn "Could not record install metadata; 'espansr refresh' will fall back to auto-detection"
 }
+
+# Switch the Windows command shim after starter setup has succeeded.
+
+try {
+    New-Item -ItemType Directory -Force -Path $LauncherDir | Out-Null
+    Write-LauncherCmd -Path $LauncherCmd -Target $VenvCmd
+    Ok "Launcher written: $LauncherCmd"
+}
+catch {
+    Warn "Could not write the launcher at $LauncherCmd`: $($_.Exception.Message)"
+}
+
+$env:PATH = ((Update-PathEntries -Entries @($env:PATH -split ";")) -join ";")
+Ok "Session PATH: Espansr launcher directory first, legacy venv Scripts entries removed"
+
+Ensure-UserPathEntry
+
+Info "This updates the Windows user PATH only. WSL PATH and shell aliases are separate."
+Info "Open a new terminal for persistent PATH changes to take effect."
 
 # Espanso backend is role-based and configured automatically. Default (--auto)
 # keeps existing managed clipboard settings, including local tuning, across
@@ -506,18 +519,23 @@ else {
 # user-PATH entry (the launcher directory) works the same way RDP-spawned
 # processes will see it.
 Info "Verifying non-interactive command resolution..."
-$resolveResult = Invoke-WithTimeout -TimeoutSec 5 -ScriptBlock {
-    $userPath = [Environment]::GetEnvironmentVariable("PATH", "User")
-    $machinePath = [Environment]::GetEnvironmentVariable("PATH", "Machine")
-    $env:PATH = "$userPath;$machinePath"
-    Get-Command espansr -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
+try {
+    $resolveResult = Invoke-WithTimeout -TimeoutSec 5 -ScriptBlock {
+        $userPath = [Environment]::GetEnvironmentVariable("PATH", "User")
+        $machinePath = [Environment]::GetEnvironmentVariable("PATH", "Machine")
+        $env:PATH = "$machinePath;$userPath"
+        Get-Command espansr -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source
+    }
+    if (-not $resolveResult.TimedOut -and "$($resolveResult.Output)".Trim() -ieq $LauncherCmd) {
+        Ok "Non-interactive: 'espansr' resolves via persistent user PATH ($LauncherCmd)"
+    }
+    else {
+        Warn "Non-interactive: 'espansr' did not resolve to this release via persistent PATH"
+        Info "Open a new terminal and check Get-Command espansr. Use $VenvCmd if needed."
+    }
 }
-if (-not $resolveResult.TimedOut -and -not [string]::IsNullOrWhiteSpace($resolveResult.Output)) {
-    Ok "Non-interactive: 'espansr' resolves via persistent user PATH ($($resolveResult.Output.Trim()))"
-}
-else {
-    Warn "Non-interactive: 'espansr' did not resolve via persistent user PATH"
-    Info "Open a new terminal window or reboot, then rerun .\install.ps1 if needed"
+catch {
+    Warn "Could not verify non-interactive command resolution. Use $VenvCmd if needed."
 }
 
 if (-not $EspansoFound) {

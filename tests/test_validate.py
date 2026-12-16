@@ -346,6 +346,7 @@ def test_sync_proceeds_with_warnings_only(tmp_path):
         patch("espansr.integrations.espanso.get_template_manager") as mock_mgr,
         patch("espansr.integrations.espanso.is_wsl2", return_value=False),
     ):
+        mock_mgr.return_value.templates_dir = tmp_path / "templates"
         mock_mgr.return_value.iter_with_triggers.return_value = iter(templates)
         from espansr.integrations.espanso import sync_to_espanso
 

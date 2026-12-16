@@ -1,4 +1,4 @@
-"""Native CI canary: fresh install, real Git sync/reinstall, publish and copy.
+"""Native CI canary: fresh install, pull-only Git Sync, refresh and copy.
 
 Run on disposable GitHub Linux/macOS/Windows runners. All app data and the
 repository are temporary; Espanso installation, services, and typing into
@@ -77,6 +77,8 @@ def probe(repo: Path) -> dict:
             assert match["vars"], expected["trigger"]
     for filename in ("espansr-launcher.yml", "espansr-commands.yml", "espansr-sync.yml"):
         assert (match_dir / filename).is_file(), filename
+    sync_yaml = (match_dir / "espansr-sync.yml").read_text(encoding="utf-8")
+    assert "--official" in sync_yaml and "-I" in sync_yaml
     meta = load_install_meta()
     assert Path(meta.repo_dir).resolve() == repo
     app = QApplication([])
@@ -140,11 +142,11 @@ def probe(repo: Path) -> dict:
     editor = MainWindow()
     editor.show()
     editor._editor.set_previews_visible(True)
-    editor._browser.select_template_by_name(bundled["finance_review.json"]["name"])
+    editor._browser.select_template_by_name(bundled["clarify_features.json"]["name"])
     editor.showMaximized()
     app.processEvents()
     assert editor.isMaximized()
-    assert editor._editor._content_edit.toPlainText() == bundled["finance_review.json"]["content"]
+    assert editor._editor._content_edit.toPlainText() == bundled["clarify_features.json"]["content"]
     editor.showNormal()
     app.processEvents()
     assert not editor.isMaximized()
@@ -278,6 +280,7 @@ def verify(task: Path) -> None:
         "ESPANSR_XWAYLAND_APPS": "no",
         "GIT_TERMINAL_PROMPT": "0",
         "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_CONFIG_COUNT": "0",
         "GIT_CONFIG_GLOBAL": str(task / "gitconfig"),
     }
     env.pop("PYTHONPATH", None)
@@ -299,14 +302,30 @@ def verify(task: Path) -> None:
         json.dumps({"espanso": {"config_path": str(espanso_dir)}}), encoding="utf-8"
     )
     remote = task / "remote.git"
-    run(["git", "init", "--bare", str(remote)], cwd=task, env=env)
+    local_path = remote.as_posix().replace("%", "%%").replace(" ", "% ")
+    push_url = f"ext::git %s {local_path}"
+    read_url = f"ext::git upload-pack {local_path}"
+    sync_source = repo / "espansr" / "core" / "shared_sync.py"
+    text = sync_source.read_text(encoding="utf-8")
+    production = '("https", "https://github.com/josiahH-cf/espansr.git")'
+    assert text.count(production) == 1
+    sync_source.write_text(text.replace(production, repr(("ext", read_url))), encoding="utf-8")
+    run(["git", "init", "--bare", "-b", "main", str(remote)], cwd=task, env=env)
     run(["git", "init", "-b", "main"], cwd=repo, env=env)
     for key, value in (("user.name", "Install Canary"), ("user.email", "canary@example.invalid")):
         run(["git", "config", key, value], cwd=repo, env=env)
     run(["git", "add", "."], cwd=repo, env=env)
     run(["git", "commit", "-m", "canary baseline"], cwd=repo, env=env)
     run(["git", "remote", "add", "origin", str(remote)], cwd=repo, env=env)
-    run(["git", "push", "-u", "origin", "main"], cwd=repo, env=env)
+
+    def push(source: Path) -> None:
+        run(
+            ["git", "-c", "protocol.ext.allow=always", "push", push_url, "HEAD:refs/heads/main"],
+            cwd=source,
+            env=env,
+        )
+
+    push(repo)
     installer = (
         [
             "powershell.exe",
@@ -336,10 +355,11 @@ def verify(task: Path) -> None:
         "content": "Résumé 👋\nKeep this note. ",
     }
     (live / "user-note.json").write_text(json.dumps(custom), encoding="utf-8")
-    for name in ("litmus.json", "unblock.json", "clarify_features.json"):
-        template = json.loads((live / name).read_text(encoding="utf-8"))
-        template["content"] = "Legacy prompt before the update.\n\n"
-        (live / name).write_text(json.dumps(template), encoding="utf-8")
+    edited = live / "litmus.json"
+    template = json.loads(edited.read_bytes())
+    template["content"] = "Synthetic local edit. "
+    edited.write_bytes(json.dumps(template, indent=2).encode() + b"\r\n")
+    kept = edited.read_bytes()
     config = json.loads(config_file.read_text(encoding="utf-8"))
     config["discovery"]["stay_on_top"] = False
     config["discovery"]["favorite_triggers"] = [":rec"]
@@ -352,32 +372,67 @@ def verify(task: Path) -> None:
         encoding="utf-8",
     )
     host_settings = clipboard_file.read_bytes()
-    # Exercise the real pull + dirty stash + rebase + commit + push + reinstall
-    # path against a bare local remote, including an incoming remote change.
+    # Publish an explicitly selected update from a separate maintainer checkout.
     peer = task / "peer"
-    run(["git", "clone", "-b", "main", str(remote), str(peer)], cwd=task, env=env)
+    run(
+        ["git", "-c", "protocol.ext.allow=always", "clone", "-b", "main", read_url, str(peer)],
+        cwd=task,
+        env=env,
+    )
     for key, value in (("user.name", "Install Canary"), ("user.email", "canary@example.invalid")):
         run(["git", "config", key, value], cwd=peer, env=env)
-    (peer / "incoming.txt").write_text("incoming update\n", encoding="utf-8")
-    run(["git", "add", "incoming.txt"], cwd=peer, env=env)
-    run(["git", "commit", "-m", "incoming canary"], cwd=peer, env=env)
-    run(["git", "push"], cwd=peer, env=env)
+    unchanged = peer / "templates" / "clarify_features.json"
+    data = json.loads(unchanged.read_bytes())
+    data["content"] += " Synthetic shared update."
+    unchanged.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    update = peer / "templates" / "litmus.json"
+    new_litmus = json.loads(update.read_bytes())
+    new_litmus["content"] += " Synthetic update to a locally edited starter."
+    update.write_text(json.dumps(new_litmus, indent=2), encoding="utf-8")
+    added = {
+        "name": "Shared pull canary",
+        "trigger": ":shared-pull-canary",
+        "content": "A synthetic shared addition.",
+    }
+    (peer / "templates" / "shared_pull_canary.json").write_text(json.dumps(added), encoding="utf-8")
+    run(["git", "add", "--", "templates"], cwd=peer, env=env)
+    run(["git", "commit", "-m", "incoming shared starter update"], cwd=peer, env=env)
+    push(peer)
+    remote_head = run(["git", "rev-parse", "main"], cwd=remote, env=env)
     with (repo / "README.md").open("a", encoding="utf-8") as handle:
         handle.write("\nLocal sync canary.\n")
-    run([str(command), "sync"], cwd=repo, env=env)
+    git_state = {
+        "head": run(["git", "rev-parse", "HEAD"], cwd=repo, env=env),
+        "status": run(["git", "status", "--porcelain"], cwd=repo, env=env),
+        "index": (repo / ".git" / "index").read_bytes(),
+    }
+    output = run([str(command), "sync"], cwd=repo, env=env)
+    assert "Skipped litmus.json" in output and remote_head.strip() in output
+    assert "Development checkout skipped" in output
+    assert run(["git", "rev-parse", "main"], cwd=remote, env=env) == remote_head
+    assert run(["git", "rev-parse", "HEAD"], cwd=repo, env=env) == git_state["head"]
+    assert run(["git", "status", "--porcelain"], cwd=repo, env=env) == git_state["status"]
+    assert (repo / ".git" / "index").read_bytes() == git_state["index"]
     assert clipboard_file.read_bytes() == host_settings, "Sync changed remote clipboard tuning"
-    assert run(["git", "status", "--porcelain"], cwd=repo, env=env) == ""
-    assert run(["git", "rev-parse", "HEAD"], cwd=repo, env=env) == run(
-        ["git", "rev-parse", "origin/main"], cwd=repo, env=env
-    )
-    assert (repo / "incoming.txt").read_text(encoding="utf-8") == "incoming update\n"
-    updated = json.loads(run(probe_command, cwd=task, env=env))
+    assert edited.read_bytes() == kept
     assert json.loads((live / "user-note.json").read_text(encoding="utf-8")) == custom
-    assert any((live / "_versions").rglob("*.json")), "Updated starters need backups"
+    assert json.loads((live / unchanged.name).read_bytes()) == data
+    assert json.loads((live / "shared_pull_canary.json").read_bytes()) == added
+    import yaml
+
+    output_file = espanso_dir / "match" / "espansr.yml"
+    first_yaml = output_file.read_bytes()
+    matches = yaml.safe_load(first_yaml)["matches"]
+    assert len({m["trigger"] for m in matches}) == len(matches)
+    for expected in (template, custom, added):
+        replacements = [m["replace"] for m in matches if m["trigger"] == expected["trigger"]]
+        assert replacements == [expected["content"]]
+    # Replay the same isolated invocation used by the generated :sync command.
+    run([str(python), "-I", "-m", "espansr", "sync", "--official"], cwd=task, env=env)
+    assert output_file.read_bytes() == first_yaml
     config = json.loads(config_file.read_text(encoding="utf-8"))
     assert config["discovery"]["stay_on_top"] is False
     assert config["discovery"]["favorite_triggers"] == [":rec"]
-    assert updated["copied_prompts"] == initial["copied_prompts"] + 1
     run([str(command), "configure-remote-desktop", "--local"], cwd=repo, env=env)
     clipboard_file.write_text(
         clipboard_file.read_text(encoding="utf-8").replace(
@@ -389,8 +444,8 @@ def verify(task: Path) -> None:
     run([str(command), "refresh"], cwd=repo, env=env)
     assert clipboard_file.read_bytes() == workstation_settings, "Refresh changed clipboard tuning"
     print(
-        "Sync/reinstall: pulled and pushed; starters updated; user note, preferences, "
-        "and both clipboard modes preserved."
+        "Sync/refresh: pulled shared starters; dirty checkout, local note, edited starter, "
+        "preferences, and both clipboard modes preserved."
     )
 
     if os.name == "nt":

@@ -13,18 +13,17 @@ The daily command lanes are:
 | Lane | Command | Source of truth | Result |
 |------|---------|-----------------|--------|
 | Publish | `espansr publish` | Local live templates | Writes Espanso YAML output |
-| Pull | `espansr pull` | Configured Git remote | Pulls remote templates, then writes Espanso YAML output |
-| Push | `espansr push` | Local live templates | Commits and pushes template JSON to the remote |
+| Legacy remote pull | `espansr pull` | Configured Git remote | Pulls remote templates, then writes Espanso YAML output |
+| Legacy remote push | `espansr push` | Local live templates | Commits and pushes template JSON to the remote |
 | Starters | `espansr starters` | Bundled starter templates | Checks or applies bundled starter updates |
 | Retire | `espansr retire TARGET` | Local live templates | Backs up, deletes, then refreshes Espanso YAML output |
 | Remote | `espansr remote ...` | Remote configuration | Sets, reports, or removes the Git remote |
-| Sync | `espansr sync` | Project checkout and recorded install | Pulls with rebase, commits and pushes local changes, then reruns the installer |
+| Sync | `espansr sync` | Official GitHub main | Pulls shared starters into local Espanso |
 
 ### `espansr publish`
 
-Publish local templates to Espanso. Before writing YAML match files, this also applies
-missing or changed bundled template updates to the live template store, backing
-up changed bundled-matching local files under `_versions/`.
+Publish your live templates to Espanso. The editor's **Publish** button and
+Auto-publish perform this same local operation.
 
 ```bash
 espansr publish              # publish local templates to Espanso
@@ -35,10 +34,9 @@ espansr publish --dry-run    # preview what would be written (no changes)
 
 Check whether the live espansr template store has drifted from the bundled starter templates, or apply bundled updates back into the live store.
 
-`espansr publish` applies normal bundled updates automatically before generating
-Espanso YAML. Use `starters` when you want to inspect bundled drift directly,
-preview the local JSON updates, or force-replace invalid bundled-matching local
-JSON after backing it up.
+Use `starters` to review differences against the active bundle. An explicit
+`--apply` authorizes the reported replacements after backup. Use `sync`
+for routine shared updates that preserve local edits.
 
 ```bash
 espansr starters                     # check for bundled drift
@@ -51,7 +49,7 @@ espansr starters --adopt FILE        # apply a skipped update to a preserved sta
 
 Behavior:
 
-- Bundled filenames in the repo/package are treated as canonical.
+- Uses the latest synced official bundle or the installed bundled set.
 - Your own templates (not bundled) are reported but preserved.
 - Changed bundled-matching local templates are backed up into `_versions/` before replacement.
 - Old renamed starter files are migrated to the new bundled filename when safe.
@@ -64,11 +62,11 @@ To preserve selected customized starter files across refreshes, create
 espansr config directory. Use a JSON array of exact top-level JSON filenames,
 for example `["my_starter.json"]`. Existing selected files stay active and
 byte-for-byte intact, including if a later release renames or retires a starter.
-Missing files still seed normally. Remove a filename to resume bundled updates
-for it. This setting affects starter reconciliation only. Sharing preferences,
+A starter previously installed and then removed locally stays removed during Sync.
+Remove a filename from the policy when you no longer want the explicit protection. This setting affects starter reconciliation only. Sharing preferences,
 Espanso expansions, and local command discovery keep their existing behavior.
 
-A release never rewrites a preserved starter: setup, refresh, publish and
+A release never rewrites a preserved starter: setup, refresh, Sync and
 `starters --apply` skip it and report the bundled update they skipped. The
 report names the file, the bundled and installed SHA-256 prefixes, the
 top-level fields that differ, the skipped bundled file and the command that
@@ -76,7 +74,7 @@ applies it. It never prints either copy's text. `espansr starters` lists the
 same report at any time and does not count it as drift. When you decide to
 take the update, run `espansr starters --adopt FILE`. It first copies your file
 byte for byte to `_versions/<name>/preserved-before-adopting-bundled-*.json`,
-then installs the bundled version with any other pending starter update. The
+then applies the bundled version. This is an explicit bundled apply and can also apply other pending starter updates. The
 file stays in `preserved-starters.json`, so later releases skip it and report
 again. Run `espansr publish` afterwards to update Espanso. A copy you marked
 Local only is never adopted. The capability catalog still qualifies and records
@@ -85,8 +83,8 @@ a preserved copy that differs from its bundled version as installed
 
 ### `espansr pull`
 
-Pull the latest template repository state from the configured Git remote, then
-refresh Espanso output from the pulled templates.
+Pull from a separately configured legacy template remote, then refresh Espanso
+output. The GUI's **Pull Template Remote** is the same explicit operation.
 
 ```bash
 espansr remote set git@github.com:USER/REPO.git
@@ -101,7 +99,8 @@ or prompt for authentication.
 
 ### `espansr push`
 
-Push local template JSON changes to the configured Git remote.
+Push local template JSON changes to the configured legacy template remote.
+This is a separate publishing feature for users who set up that remote.
 
 ```bash
 espansr push
@@ -208,7 +207,9 @@ espansr list
 
 Run post-install setup: copies missing bundled templates into the live store, validates them, detects Espanso, generates the `:aopen` launcher, the `:coms` commands popup trigger, and the `:sync` trigger (`espansr-launcher.yml`, `espansr-commands.yml`, and `espansr-sync.yml`), performs an initial publish, writes the orchestratr manifest when orchestratr is found, and ensures the PATH-visible `espansr` command shim.
 
-The bundled-template copy step never overwrites an existing live file, but the initial publish that follows (when Espanso is detected) applies bundled template updates exactly as `espansr publish` does: missing or changed bundled templates are applied to the live store, a changed local copy is backed up under `_versions/` before it is replaced, renamed starters are migrated, and retired starters are removed. Run `espansr starters` first if you want to see that drift before setup or publish applies it.
+Setup applies the installed bundle using the same starter ownership checks as
+Sync. It validates the prospective expansion set before writing matches and
+generated shortcuts. Use `starters` to inspect the active bundle.
 
 On native Windows, the generated `:aopen` launcher prefers `pythonw.exe` when
 available so the GUI opens without an extra console window.
@@ -279,7 +280,7 @@ espansr import /path/to/templates/
 
 Run diagnostic health checks: Python version, config directory, templates, Espanso config and binary, the generated `espansr-launcher.yml` and `espansr-commands.yml` files, the PATH-visible `espansr` command shim, WSL candidate-path conflicts, and template validation. The shim check creates the shim when it is missing; a blocked shim path (fix with `espansr setup --force-shim`) or a bin directory that is not on PATH is reported as a warning. On Windows the check looks for the `espansr.cmd` launcher that `install.ps1` writes and warns when its directory is not on the current process PATH (open a new shell after installing). On Windows it also warns when Espanso is not running, or is running inside another program's process group (job object), where it stops with every trigger when that program closes; `espansr publish` restarts it independently. When Espanso's configuration is present it reports the clipboard restore saved in `default.yml`: whether Espanso is set to bring your copied text back after an expansion and after how long, which mode set it (**Remote paste** on or off, or Espanso's own default), and that only text is restored. It then names what it cannot observe: whether the running Espanso loaded that file, an app-specific config that overrides it, and what an actual expansion does; the Windows `Espanso process` line is a separate check. It warns when the saved setting leaves the expanded prompt on the clipboard and prints the command that brings the restore back.
 
-Like `list`, `validate`, and `gui`, `doctor` first pulls the configured template remote when one is set and `remote.auto_pull` is on (the default); a failed auto-pull is logged and never blocks the command.
+Doctor checks local state even when a legacy template remote is configured.
 
 ```bash
 espansr doctor
@@ -340,76 +341,92 @@ the recorded install root.
 
 ### `espansr sync`
 
-Update this machine in one step: pull the project repository, commit and push
-local changes, then reinstall.
+Click **Sync**, type `:sync`, or run `espansr sync`. All three pull shared
+starter templates and workflow definitions from `main` in the public
+[josiahH-cf/espansr repository](https://github.com/josiahH-cf/espansr).
 
 ```bash
-espansr sync             # pull --rebase, commit and push local changes, reinstall
-espansr sync --no-push   # pull and reinstall only
+espansr sync
+espansr sync --no-push   # compatibility spelling for the same pull-only command
 ```
 
-`sync` resolves the repository folder and installer from the same recorded
-install metadata as `refresh`, then runs `git fetch --prune` and
-`git pull --rebase` (uncommitted changes are stashed first and restored
-afterwards). Unless `--no-push` is given it then stages everything
-(`git add -A`), commits with the fixed message `espansr sync: local changes`,
-and pushes when the branch is ahead of its upstream; a failed push is reported
-and the reinstall still runs. Finally it reruns the recorded installer exactly
-as `refresh` does.
+Sync reads the official revision into temporary storage and applies validated
+definitions on this device. It uses the same public source for fresh installs,
+fork checkouts, and machines that have a template remote configured. Dirty or
+different development checkouts are skipped. Update application code separately
+with [a verified refresh](#migrate-an-existing-install).
 
-The push is the one your Git configuration makes (`push.default`,
-`remote.<name>.push`, `pushRemote`, `push.followTags`). `sync` asks Git which
-refs that is with a dry run, checks every one of them for local-only templates
-against what each push URL lacks, and then pushes exactly those checked commits.
-A commit made while it checks is not pushed with them. If any ref would send a
-local-only or unclear version, nothing is pushed: `sync` names the file and the
-ref, and when the ref is another branch, it names the setting that pushes it.
-A branch your configuration does not push is reported, not pushed. `sync` does
-not push when the configured push cannot be checked ref by ref: a mirror
-remote, a push that deletes a remote ref, or a ref that names no commit. Every
-push URL is checked against what that URL itself reports (`git ls-remote`),
-the one `sync` just fetched included, since a narrow fetch refspec keeps refs
-deleted or left from a previous URL out of pruning. If a URL cannot be read,
-nothing is pushed.
+The local store keeps user-created templates, edited starters, previously
+removed starters, and **Local only** items. Sync uses the recorded prior bundle
+or a verified legacy capability receipt to identify unchanged starters.
+Unknown older copies stay in place. If a filename or shortcut is already
+owned locally, Sync names the skipped shared item and applies unrelated
+changes. A shared rename moves only a verified unchanged predecessor.
+Retirement removes only the verified unchanged bundled copy. A failed fetch,
+validation, or apply stops the update. A local name, body, or credential is
+never sent to the official Git source.
 
-The checkout's `templates/` folder is the shared bundle, so keep local-only
-prompts in your template store instead (the editor saves them there). One found
-in the checkout is never staged or committed by `sync`, even if you staged it
-by hand: `sync` warns `Not committed: ... Move it to <template store>`, because
-other Git tools in the checkout can still commit it, and when only local-only
-files changed it commits nothing and still reinstalls. If an unpushed commit
-already holds a version of a local-only template (also one later removed or
-renamed), `sync` does not push, names the file, and prints the command that
-takes it out of those commits (`git reset --soft origin/<branch>`, which keeps
-every change); the reinstall still runs.
+The GUI requires saving or discarding unfinished edits before Sync. Skipped
+items appear in the status and the Sync button's tooltip. The shortcut opens
+a PowerShell window on Windows and Terminal on macOS. On Linux it uses a
+terminal emulator or the local `sync.log` when no terminal is available.
 
-After the commit, `sync` prints `Committed local changes.` followed by a
-`Committed:` list naming every file in that commit, so nothing lands silently.
-Failures stop the run with exit code 1 instead of pushing a broken tree: when
-the stashed changes cannot be restored after the pull, the message points at
-`git stash list` and nothing is committed, pushed, or reinstalled; when the
-commit itself fails (for example with no git identity), git's error is printed
-and nothing is pushed; when the branch has no upstream, `sync` prints
-`No upstream configured; push skipped.`; and when a git step times out
-(120 seconds, for example on a credential prompt) or cannot start, a clean
-message replaces the traceback. Remote URLs that embed credentials are printed
-masked as `scheme://user:***@host`.
+### Migrate an existing install
 
-On a rebase conflict, `sync` aborts the rebase, restores the stash, lists the
-conflicted files, and skips the reinstall so a broken tree is never
-reinstalled (exit code 1); the same applies when the restored stash conflicts.
-When the folder is not a git checkout, or `git fetch` fails (for example
-offline), `sync` skips the pull and push and reinstalls the current checkout.
+The old GUI, generated `:sync`, and CLI keep their old behavior until the
+application is upgraded. A first run of the legacy Sync can upload local
+changes. Its `--no-push` form still uses the configured Git checkout and can
+stash, rebase, and run the old installer. Bootstrap from the verified release
+checkout directly.
 
-The generated `:sync` Espanso trigger runs this command (see `setup`), and the
-GUI toolbar **Sync** button runs the same flow; the GUI refuses to start it
-while the editor has unsaved changes.
+1. Close the old Espansr editor. Back up the entire live Espansr config and
+   the active Espanso config locally. Keep the existing checkout, including
+   local edits and its virtual environment. On macOS the usual locations are
+   `~/Library/Application Support/espansr` and `~/Library/Application Support/espanso`.
+   `espanso path` shows the active Espanso location.
+2. Clone the official public repository into a new directory. In that
+   directory, switch to the full, published squash-merge commit confirmed on
+   GitHub. This is a read-only Git operation on the release source.
 
-On Windows the trigger opens a PowerShell window that stays open after the run
-so the result stays readable (close it when done). On Linux it opens a terminal
-emulator that waits for Enter, or, when none is available, logs to `sync.log`
-in the espansr config directory and reports through `notify-send` when that is
-installed. On macOS it opens Terminal.
+   ```bash
+   git clone --single-branch --branch main https://github.com/josiahH-cf/espansr.git espansr-release
+   cd espansr-release
+   git switch --detach FULL_VERIFIED_RELEASE_COMMIT
+   git status --short
+   python3 -m espansr refresh --from-checkout FULL_VERIFIED_RELEASE_COMMIT
+   ```
+
+   Use `python` in native Windows PowerShell. On WSL, use `python3` from the
+   intended WSL distro and confirm the Windows-side Espanso path before setup.
+   Keep the release checkout because the installer links its virtual environment
+   to it. Leave a dirty existing Codex project in its original directory.
+3. Open a new shell and verify the command resolves to the release. Run
+   `.venv/bin/espansr sync --help` and `.venv/bin/espansr doctor` on macOS,
+   Linux, or WSL. On Windows use `.\.venv\Scripts\espansr.exe` and confirm
+   doctor says `Espanso process: running independently`. If the bare command
+   still resolves to an older executable, use the explicit new path.
+4. Review any skipped filenames and test a known personal shortcut and a known
+   shared shortcut. Each should expand once. A missing or duplicate shortcut
+   or a failed setup is a stop condition. Keep the backup and the original
+   checkout while resolving the conflict, and keep both copies of any competing
+   template. The old editor and trigger can use their earlier files if you
+   restore the backed-up configuration. Use the release's new `:aopen` and
+   `:sync` once the checks pass.
+
+### Maintainer publishing
+
+Use the repository's reviewed `scripts/deliver.py` workflow on the authorized
+Personal device with an explicit list of files. A shared change arrives on
+consumer machines after it reaches official `main`. Use GitHub repository
+permissions, credential placement, and protected pull requests to enforce
+that policy. Consumers can fetch this public repository anonymously.
+
+GitHub's owner and any other write-capable collaborators, credentials,
+installed apps, deploy keys, or Actions workflows can still have publishing
+authority. Review those grants and protected-branch/ruleset bypasses in
+GitHub, including whether automation can write repository contents. Keep the
+write credential on Personal and grant Work no repository write access.
+The Espansr Sync flags describe its behavior. GitHub enforces who can publish.
 
 ### `espansr configure-remote-desktop`
 
@@ -430,7 +447,7 @@ espansr configure-remote-desktop --auto --restore-delay 2500  # tune this machin
   expansions paste correctly while your clipboard is preserved.
 - `--auto`: keeps existing managed settings byte for byte, including clipboard
   timing tuned for this workstation. It seeds workstation mode only when no
-  managed mode exists. Sync and reinstall use this behavior on Windows. Settings
+  managed mode exists. The Windows installer uses this behavior. Sync leaves clipboard settings alone. Settings
   that still hold exactly what an earlier release wrote are brought up to
   today's defaults: a host block that never restored the clipboard, and the
   older single-marker files (a host that restored after Espanso's 0.3 s or never,
@@ -604,9 +621,8 @@ espansr --version
 - **`--verbose`** — Available on `starters` and `setup`. Shows per-file detail.
 - **`--strict`** — Available on `setup`. Returns exit code 1 if Espanso is not detected.
 - **`--force-shim`** — Available on `setup`. Overwrites a non-symlink file that blocks the command shim path.
-- **`--no-push`** — Available on `sync`. Pulls and reinstalls without committing or pushing local changes.
-- **Auto-pull** — `doctor`, `list`, `validate`, and `gui` first pull the configured template remote when `remote.auto_pull` is on (the default). A failed pull is logged and never blocks the command.
-- **Exit codes** — `starters` exits 1 when it finds drift (without `--apply`) or when `--apply` skipped invalid local JSON, and 2 when the report has errors (including an `--adopt` file that is not a live preserved starter with a bundled version), `--force` is given without `--apply`, or `--adopt` is combined with `--check`. `import DIR` exits 0 whenever at least one file imported, 1 only when every file failed or the path does not exist. `validate` exits 1 on errors, `doctor` exits 1 on any failed check, `status` exits 1 when no Espanso config directory is found, `setup` exits 1 when Espanso is present and the publish or a generated file failed, `sync` exits 1 when a conflict, a failed stash restore, a failed commit, or a git timeout stops the run, `configure-remote-desktop` exits 1 when `default.yml` cannot be read or written and 2 when two mode flags are combined or `--restore-delay` is invalid, and `check-output` uses 0/1/2/3 as described above.
+- **`--no-push`** — Compatibility option. Sync always pulls only.
+- **Exit codes** — `starters` exits 1 when it finds drift (without `--apply`) or when `--apply` skipped invalid local JSON, and 2 when the report has errors (including an `--adopt` file that is not a live preserved starter with a bundled version), `--force` is given without `--apply`, or `--adopt` is combined with `--check`. `import DIR` exits 0 whenever at least one file imported, 1 only when every file failed or the path does not exist. `validate` exits 1 on errors, `doctor` exits 1 on any failed check, `status` exits 1 when no Espanso config directory is found, `setup` exits 1 when Espanso is present and the publish or a generated file failed, `sync` exits 1 on fetch, validation, or apply failure, `configure-remote-desktop` exits 1 when `default.yml` cannot be read or written and 2 when two mode flags are combined or `--restore-delay` is invalid, and `check-output` uses 0/1/2/3 as described above.
 - **Console encoding** — output never crashes on characters the console cannot encode; they print as replacement characters instead.
 - **Credential masking** — remote URLs that embed credentials are printed as `scheme://user:***@host`; the stored URL is unchanged.
 - **Colored output** — CLI output uses colors when connected to a TTY. Respects the `NO_COLOR` environment variable.

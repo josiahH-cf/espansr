@@ -56,6 +56,7 @@ class TestSyncResult:
             patch("espansr.integrations.espanso.get_template_manager") as mock_mgr,
             patch("espansr.integrations.espanso.is_wsl2", return_value=False),
         ):
+            mock_mgr.return_value.templates_dir = tmp_path / "templates"
             mock_mgr.return_value.iter_with_triggers.return_value = []
             result = sync_to_espanso()
 

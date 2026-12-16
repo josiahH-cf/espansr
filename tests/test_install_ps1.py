@@ -120,9 +120,9 @@ def test_windows_installer_never_puts_venv_scripts_on_path():
     assert "Ensure-UserPathEntry\n" in text  # called without a venv argument
 
 
-def test_windows_installer_persists_launcher_dir_via_registry_appended():
+def test_windows_installer_puts_its_launcher_before_stale_user_commands():
     """The user PATH is read/written through the registry so %VAR% entries
-    survive, and the launcher directory is appended, never prepended."""
+    survive and the launcher resolves before an older user-installed executable."""
     text = _installer_text()
 
     assert "function Ensure-UserPathEntry" in text
@@ -131,11 +131,10 @@ def test_windows_installer_persists_launcher_dir_via_registry_appended():
         "Set-ItemProperty -Path 'HKCU:\\Environment' -Name 'Path' -Value $Value -Type ExpandString"
         in text
     )
-    # Append at the end: the launcher dir is added after every kept entry.
     update = text[text.index("function Update-PathEntries") :]
     update = update[: update.index("\n}\n")]
-    assert update.rstrip().endswith("$kept += $LauncherDir\n    return $kept")
-    assert "$LauncherDir;" not in text
+    assert update.rstrip().endswith("return @($LauncherDir) + $kept")
+    assert text.index("& $VenvCmd setup") < text.index("Write-LauncherCmd -Path")
 
 
 def test_windows_installer_removes_legacy_venv_scripts_path_entries():

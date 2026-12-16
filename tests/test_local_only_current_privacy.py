@@ -398,7 +398,7 @@ def test_setup_never_seeds_a_twin_of_a_moved_private_starter(moved_starter, monk
     out = capsys.readouterr().out
     _after_refresh(live, mine, before)
     assert "Duplicate trigger" not in out
-    assert "starter.json: skipped (its trigger belongs to your local-only template)" in out
+    assert "Skipped starter.json: its trigger belongs to a Local only template" in out
 
 
 def test_publishing_with_starter_updates_expands_the_moved_private_starter(
@@ -622,6 +622,7 @@ def delivery_checkout(tmp_path, git_identity, monkeypatch):
     bare, repo = tmp_path / "origin.git", tmp_path / "repo"
     subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(bare)], check=True)
     subprocess.run(["git", "clone", "-q", str(bare), str(repo)], check=True, capture_output=True)
+    _git(repo, "symbolic-ref", "HEAD", "refs/heads/main")
     _write(repo / "templates" / "shared.json", "Shared", "v1")
     _git(repo, "add", "-A")
     _git(repo, "commit", "-q", "-m", "base")

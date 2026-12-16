@@ -18,14 +18,16 @@ import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, NamedTuple, Optional
+from typing import Optional
 
-from espansr.core.atomic import atomic_copy
 from espansr.core.cli_color import fail, ok, warn
 from espansr.core.config import get_config_dir, get_templates_dir
 from espansr.core.packets import get_packets_dir
 from espansr.core.platform import get_platform
 from espansr.integrations.espanso import (
+    COMMANDS_POPUP_FILE_NAME,
+    LAUNCHER_FILE_NAME,
+    SYNC_FILE_NAME,
     _get_candidate_paths,
     clean_stale_espanso_files,
     generate_commands_popup_file,
@@ -33,9 +35,6 @@ from espansr.integrations.espanso import (
     generate_sync_file,
     get_espanso_config_dir,
 )
-
-if TYPE_CHECKING:
-    from espansr.core.remote import OutgoingPrivacy
 
 _URL_CREDENTIALS_RE = re.compile(r"([A-Za-z][A-Za-z0-9+.\-]*://[^\s/@:]+):([^\s/@]+)@")
 
@@ -181,28 +180,11 @@ exit 0
     return 1
 
 
-def _auto_pull_if_configured() -> None:
-    """Run auto-pull silently if a remote is configured."""
-    try:
-        from espansr.core.remote import RemoteManager
-
-        rm = RemoteManager()
-        rm.auto_pull()
-    except Exception:
-        pass  # auto-pull failures are non-blocking
-
-
 def cmd_publish(args) -> int:
-    """Publish local triggered templates to Espanso output."""
+    """Publish the installed templates to local Espanso output."""
     from espansr.integrations.espanso import sync_to_espanso
 
-    dry_run = getattr(args, "dry_run", False) if args else False
-    success = sync_to_espanso(
-        dry_run=dry_run,
-        update_bundled=True,
-        bundled_dir=_get_bundled_dir(),
-    )
-    return 0 if success else 1
+    return 0 if sync_to_espanso(dry_run=getattr(args, "dry_run", False)) else 1
 
 
 def _get_bundled_dir() -> Path:
@@ -226,122 +208,69 @@ def cmd_setup(args) -> int:
     When Espanso is detected, also performs an initial sync so bundled
     triggers become available without a separate manual sync step.
     """
-    from espansr.core.templates import (
-        TemplateManager,
-        describe_skipped_preserved,
-        preserved_starters,
-        private_template_triggers,
-        starter_trigger_is_kept,
-    )
-    from espansr.integrations.validate import validate_template
+    from espansr.core.shared_sync import SyncError, project_starters
+    from espansr.core.templates import TemplateManager
+    from espansr.integrations.validate import validate_triggered_templates
 
     strict = getattr(args, "strict", False) if args else False
     dry_run = getattr(args, "dry_run", False) if args else False
     verbose = getattr(args, "verbose", False) if args else False
-
-    get_config_dir()  # ensure config dir exists
+    get_config_dir()
     templates_dir = get_templates_dir()
-
-    # ── Copy bundled templates (no-overwrite) ─────────────────────────────
     bundled_dir = _get_bundled_dir()
     if not bundled_dir.is_dir():
         print(fail(f"Bundled templates: not found at {bundled_dir}"))
         print("Setup cannot continue because starter templates could not be located.")
         return 1
-
-    bundled_templates = sorted(bundled_dir.glob("*.json"))
-    if not bundled_templates:
+    if not any(bundled_dir.glob("*.json")):
         print(fail(f"Bundled templates: no JSON templates found at {bundled_dir}"))
         print("Setup cannot continue because starter templates could not be located.")
         return 1
 
     espanso_dir = get_espanso_config_dir()
-    projected = False
-    if not dry_run and espanso_dir and (templates_dir / "_meta/capabilities.json").exists():
-        # Qualify the complete prospective catalog before even seeding new
-        # starters in an installed generation or regenerating command menus.
-        from espansr.core.catalog_update import project_catalog
-
-        report, result = project_catalog(bundled_dir, templates_dir)
-        if report.errors or result.skipped_invalid:
-            for error in report.errors:
-                print(fail(error))
-            if result.skipped_invalid:
-                print(fail("Invalid local starter. Check espansr starters before refreshing."))
-            return 1
-        for line in describe_skipped_preserved(report):
-            print(line)
-        projected = True
-
-    copied = 0
-    existing = 0
-    if not dry_run:
-        templates_dir.mkdir(parents=True, exist_ok=True)
-    # Existing private or preserved trigger owners must not get a bundled twin.
-    try:
-        preserved = preserved_starters(templates_dir)
-    except ValueError as exc:
-        print(fail(str(exc)))
+    match_dir = espanso_dir / "match" if espanso_dir else None
+    if strict and match_dir is None and not dry_run:
+        print(fail("Espanso config: not found. Start Espanso and rerun setup."))
         return 1
-    private_triggers = set(private_template_triggers(templates_dir))
-    kept_triggers = private_triggers | {trigger for trigger in preserved.values() if trigger}
-    for src in bundled_templates:
-        dest = templates_dir / src.name
-        if dest.exists():
-            existing += 1
-            if verbose or dry_run:
-                print(f"  {src.name}: skipped (already exists)")
-        elif starter_trigger_is_kept(src, kept_triggers):
-            existing += 1
-            if verbose or dry_run:
-                owner = (
-                    "your local-only template"
-                    if starter_trigger_is_kept(src, private_triggers)
-                    else "a preserved live template"
-                )
-                print(f"  {src.name}: skipped (its trigger belongs to {owner})")
-        else:
-            if dry_run:
-                if verbose:
-                    print(f"  {src.name}: would copy")
-                copied += 1
-            else:
-                atomic_copy(src, dest)
-                copied += 1
-                if verbose:
-                    print(f"  {src.name}: copied")
-
-    prefix = "[dry-run] " if dry_run else ""
+    launchers = {
+        LAUNCHER_FILE_NAME: (
+            "Launcher",
+            lambda: generate_launcher_file(match_dir=match_dir, pin_python=True),
+        ),
+        COMMANDS_POPUP_FILE_NAME: (
+            "Commands popup",
+            lambda: generate_commands_popup_file(match_dir=match_dir, pin_python=True),
+        ),
+        SYNC_FILE_NAME: ("Sync trigger", lambda: generate_sync_file(match_dir=match_dir)),
+    }
     if dry_run:
-        if copied:
-            print(f"{prefix}Would copy {copied} bundled template(s) to {templates_dir}")
-        else:
-            print(f"{prefix}Templates: {templates_dir} ({existing} existing, no changes)")
-    elif copied:
-        print(f"Templates: copied {copied} bundled template(s) to {templates_dir}")
+        print(f"[dry-run] Would reconcile bundled starters in {templates_dir}")
+        if verbose:
+            for src in sorted(bundled_dir.glob("*.json")):
+                action = "would compare" if (templates_dir / src.name).exists() else "would copy"
+                print(f"  {src.name}: {action}")
     else:
-        print(f"Templates: {templates_dir} ({existing} existing, no changes)")
-
-    # ── Validate copied templates ─────────────────────────────────────────
-    if not dry_run:
-        mgr = TemplateManager(templates_dir=templates_dir)
-        all_warnings = []
-        for template in mgr.iter_with_triggers():
-            all_warnings.extend(validate_template(template))
-
-        errors = [w for w in all_warnings if w.severity == "error"]
-        non_errors = [w for w in all_warnings if w.severity != "error"]
-
-        for w in non_errors:
-            print(f"Validation: Warning [{w.template_name}]: {w.message}")
-        for w in errors:
-            print(f"Validation: Error [{w.template_name}]: {w.message}")
-        if not all_warnings:
+        try:
+            result = project_starters(bundled_dir, templates_dir, match_dir, launchers=launchers)
+        except SyncError as exc:
+            print(fail(str(exc)))
+            return 1
+        except (OSError, ValueError, TypeError):
+            print(fail("Starter setup failed. Check template files and preserved-starters.json."))
+            return 1
+        print(f"Templates: {templates_dir}")
+        for line in result.lines(verbose=verbose):
+            print(line)
+        warnings = validate_triggered_templates(
+            list(TemplateManager(templates_dir).iter_with_triggers())
+        )
+        for entry in warnings:
+            print(f"Validation: {entry.severity.title()} [{entry.template_name}]: {entry.message}")
+        if not warnings:
             print("Validation: all templates valid")
 
     # ── Espanso detection and launcher ────────────────────────────────────
     espanso_found = bool(espanso_dir)
-    espanso_setup_failed = False
     if espanso_dir:
         if dry_run:
             print(f"[dry-run] Would detect Espanso config: {espanso_dir}")
@@ -351,31 +280,14 @@ def cmd_setup(args) -> int:
             print("[dry-run] Would publish templates to Espanso")
         else:
             from espansr.core.usage import enable_native_stats
-            from espansr.integrations.espanso import sync_to_espanso
 
             if enable_native_stats(espanso_dir):
                 print("Local usage: enabled native Espanso statistics")
 
             clean_stale_espanso_files()
-            generated = {
-                "Launcher": generate_launcher_file(),
-                "Commands popup": generate_commands_popup_file(),
-                "Sync trigger": generate_sync_file(),
-            }
             print(f"Espanso config: {espanso_dir}")
-            for label, written in generated.items():
-                if written:
-                    print(f"{label}: generated")
-                else:
-                    print(
-                        f"{label}: failed (could not write the Espanso match file; "
-                        "check permissions on the match directory and rerun 'espansr setup')"
-                    )
-            if not all(generated.values()):
-                espanso_setup_failed = True
-            if not sync_to_espanso(update_bundled=not projected, bundled_dir=bundled_dir):
-                print("Publish: failed — run 'espansr publish' after resolving the issues above")
-                espanso_setup_failed = True
+            for label, _ in launchers.values():
+                print(f"{label}: generated")
     else:
         plat = get_platform()
         if plat == "wsl2":
@@ -461,10 +373,6 @@ def cmd_setup(args) -> int:
 
     if strict and not espanso_found:
         return 1
-    if espanso_setup_failed:
-        # Espanso is present but its files could not be generated or published:
-        # the install is not usable yet, so the installer must not report success.
-        return 1
     return 0
 
 
@@ -522,10 +430,17 @@ def cmd_sync_bundled(args) -> int:
         print(fail("--force requires --apply"))
         return 2
 
+    from espansr.core.shared_sync import select_bundle
+
     templates_dir = get_templates_dir()
+    try:
+        bundled_dir, _ = select_bundle(_get_bundled_dir(), templates_dir)
+    except (OSError, ValueError, TypeError):
+        print(fail("Could not read the active starter bundle. Run espansr sync."))
+        return 2
     report = build_bundled_template_report(
         templates_dir=templates_dir,
-        bundled_dir=_get_bundled_dir(),
+        bundled_dir=bundled_dir,
         adopt=adopt,
     )
 
@@ -565,9 +480,7 @@ def cmd_sync_bundled(args) -> int:
     if not dry_run and (templates_dir / "_meta/capabilities.json").exists():
         from espansr.core.catalog_update import project_catalog
 
-        report, result = project_catalog(
-            _get_bundled_dir(), templates_dir, force=force, adopt=adopt
-        )
+        report, result = project_catalog(bundled_dir, templates_dir, force=force, adopt=adopt)
         if report.errors:
             for error in report.errors:
                 print(fail(error))
@@ -678,7 +591,6 @@ def cmd_list(args) -> int:
     """List templates that have triggers defined."""
     from espansr.core.templates import get_template_manager
 
-    _auto_pull_if_configured()
     manager = get_template_manager()
     triggered = list(manager.iter_with_triggers())
 
@@ -699,7 +611,6 @@ def cmd_validate(args) -> int:
     """Validate templates for Espanso compatibility."""
     from espansr.integrations.validate import validate_all
 
-    _auto_pull_if_configured()
     warnings = validate_all()
     errors = [w for w in warnings if w.severity == "error"]
     non_errors = [w for w in warnings if w.severity != "error"]
@@ -890,7 +801,6 @@ def cmd_doctor(args) -> int:
     Espanso binary, launcher file, and template validation.
     Returns 0 if no checks fail, 1 if any check is [FAIL].
     """
-    _auto_pull_if_configured()
     from espansr.core.templates import get_template_manager
     from espansr.integrations.espanso import get_match_dir
     from espansr.integrations.validate import validate_all
@@ -1110,7 +1020,6 @@ def cmd_gui(args) -> int:
 
             activation = PopupActivation()
 
-        _auto_pull_if_configured()
         from espansr.ui.commands_popup import launch_commands_popup
 
         if activation is None:
@@ -1119,7 +1028,6 @@ def cmd_gui(args) -> int:
             launch_commands_popup(activation=activation.activate)
         return 0
 
-    _auto_pull_if_configured()
     from espansr.ui.main_window import launch
 
     launch()
@@ -1486,7 +1394,7 @@ def _resolve_install_target() -> "tuple[Path, str, str] | None":
     Falls back to inferring the repository folder and the platform-default
     installer. Prints the detected OS / install location, and returns None
     (after printing why) when the install location cannot be determined.
-    Shared by ``refresh`` and ``sync``.
+    Used by ``refresh``.
     """
     from espansr.core.install_meta import (
         infer_repo_dir,
@@ -1622,514 +1530,18 @@ def _git_in(repo_dir: Path, *args: str, timeout: int = 120) -> subprocess.Comple
     )
 
 
-def _is_git_worktree(repo_dir: Path) -> bool:
-    """Return True when ``repo_dir`` is inside a git work tree."""
-    try:
-        result = _git_in(repo_dir, "rev-parse", "--is-inside-work-tree", timeout=15)
-    except (OSError, subprocess.SubprocessError):
-        return False
-    return result.returncode == 0 and result.stdout.strip() == "true"
-
-
-def _worktree_dirty(repo_dir: Path) -> bool:
-    """Return True when ``repo_dir`` has uncommitted changes."""
-    result = _git_in(repo_dir, "status", "--porcelain", timeout=30)
-    return bool(result.stdout.strip())
-
-
-def _conflicted_files(repo_dir: Path) -> list[str]:
-    """Return the list of files with merge conflicts (empty when none)."""
-    result = _git_in(repo_dir, "diff", "--name-only", "--diff-filter=U", timeout=30)
-    return [line for line in result.stdout.splitlines() if line.strip()]
-
-
-def _ahead_of_upstream(repo_dir: Path) -> Optional[bool]:
-    """Return True when the branch has commits the upstream does not.
-
-    False when the branch is level with its upstream; None when no upstream is
-    configured at all (``@{u}`` does not resolve), which callers report
-    distinctly instead of pretending there was nothing to push.
-    """
-    result = _git_in(repo_dir, "rev-list", "--count", "@{u}..HEAD", timeout=30)
-    if result.returncode != 0:
-        return None
-    return result.stdout.strip() not in ("", "0")
-
-
-def _git_failure_text(result: subprocess.CompletedProcess) -> str:
-    """Return the most useful output of a failed git command, credentials masked."""
-    text = (result.stderr or "").strip() or (result.stdout or "").strip()
-    return _mask_url_credentials(text)
-
-
-def _print_indented(text: str) -> None:
-    for line in text.splitlines():
-        if line.strip():
-            print(f"  {line.rstrip()}")
-
-
-def _describe_git_command(exc: subprocess.SubprocessError) -> str:
-    """Render the git subcommand from a subprocess exception (``git pull --rebase``)."""
-    argv = getattr(exc, "cmd", None)
-    if isinstance(argv, (list, tuple)):
-        parts = [str(part) for part in argv]
-        if len(parts) >= 3 and parts[0] == "git" and parts[1] == "-C":
-            parts = ["git", *parts[3:]]
-        return " ".join(parts)
-    return "git"
-
-
-def _print_committed_files(repo_dir: Path) -> None:
-    """List the files the yolo commit just recorded so nothing lands silently."""
-    shown = _git_in(repo_dir, "show", "--name-only", "--format=", "HEAD", timeout=30)
-    files = [line.strip() for line in shown.stdout.splitlines() if line.strip()]
-    print("Committed:")
-    if not files:
-        print("  (no files listed)")
-    for path in files:
-        print(f"  {path}")
-
-
-def _checkout_privacy(repo_dir: Path) -> tuple[list[str], list[str]]:
-    """Private templates in the install checkout, and ones whose privacy is unknown."""
-    from espansr.core.templates import scan_template_privacy
-
-    scan = scan_template_privacy(repo_dir / "templates")
-
-    def relative(paths: list[Path]) -> list[str]:
-        return [path.relative_to(repo_dir).as_posix() for path in paths]
-
-    return relative(scan.private), relative(scan.unknown)
-
-
-def _local_only_checkout_paths(repo_dir: Path) -> list[str]:
-    """Local-only templates in the install checkout, as repository paths."""
-    return _checkout_privacy(repo_dir)[0]
-
-
-class _PushUpdate(NamedTuple):
-    """One ref the configured push updates, frozen to the object checked and sent."""
-
-    source: str  # local ref, such as refs/heads/main
-    target: str  # the ref it updates at the destination
-    oid: str  # what the source named when the push was planned
-    force: bool  # the configured refspec forces this update
-
-
-class _PushPlan(NamedTuple):
-    """What ``git push`` would do here, as Git itself reports it."""
-
-    remote: str
-    branch: str  # the checked-out branch
-    setting: str  # the configuration that chose the refs, for messages
-    urls: list[str]  # Git pushes every update to each
-    updates: list[_PushUpdate]
-    refused_by_git: list[tuple[str, str, str]]  # (source, target, reason): Git rejects them
-
-
-class _NoPush(NamedTuple):
-    reason: str
-    detail: str = ""
-
-
-def _push_setting(repo_dir: Path, remote: str) -> str:
-    """Name the configuration that chose which refs a plain ``git push`` updates."""
-    if _git_in(repo_dir, "config", "--get-all", f"remote.{remote}.push", timeout=30).stdout.strip():
-        return f"remote.{remote}.push"
-    mode = _git_in(repo_dir, "config", "push.default", timeout=30).stdout.strip()
-    return f"push.default={mode}" if mode else "Git's default push"
-
-
-def _plan_push(repo_dir: Path) -> "_PushPlan | _NoPush":
-    """Every ref update the configured ``git push`` would make, asked of Git itself.
-
-    A dry run of that push reports the destination and each ref it updates,
-    whatever chose them (``remote.<name>.push``, ``push.default``, ``pushRemote``,
-    ``push.followTags``). Each source is frozen to the object it names now, so
-    what is checked is exactly what is pushed. A push espansr cannot check ref
-    by ref (a mirror, a deletion, a ref that names no commit) is refused.
-    """
-    from espansr.core.remote import push_urls
-
-    branch = _git_in(repo_dir, "symbolic-ref", "-q", "--short", "HEAD", timeout=30).stdout.strip()
-    remote = ""
-    if branch:
-        where = _git_in(
-            repo_dir, "for-each-ref", "--format=%(push:remotename)", f"refs/heads/{branch}"
-        )
-        remote = where.stdout.strip()
-    urls = push_urls(repo_dir, remote) if remote else []
-    if not urls:
-        return _NoPush("Git has no push destination for this branch.")
-    mirror = _git_in(repo_dir, "config", "--bool", f"remote.{remote}.mirror", timeout=30)
-    if mirror.stdout.strip() == "true":
-        return _NoPush(
-            f"{remote} is a mirror (remote.{remote}.mirror), which pushes every ref; espansr "
-            "pushes only refs it has checked."
-        )
-    dry = _git_in(repo_dir, "push", "--dry-run", "--porcelain", "--no-verify", remote)
-    planned: dict[str, tuple[str, bool]] = {}
-    rejected: dict[str, tuple[str, str]] = {}
-    deleted: list[str] = []
-    for line in dry.stdout.splitlines():  # "<flag>\t<source>:<target>\t<summary>", per URL
-        fields = line.split("\t")
-        if len(fields) != 3 or len(fields[0]) != 1 or ":" not in fields[1]:
-            continue  # "To <url>", "Done"
-        flag, (source, _, target), summary = fields[0], fields[1].partition(":"), fields[2]
-        source = f"refs/heads/{branch}" if source == "HEAD" else source  # a HEAD refspec
-        if flag == "-":
-            deleted.append(target)
-        elif flag == "!":
-            rejected.setdefault(target, (source, summary.removeprefix("[rejected] ")))
-        elif flag in " +*":
-            forced = flag == "+" or planned.get(target, ("", False))[1]
-            planned[target] = (source, forced)
-    if not planned and not rejected and not deleted and dry.returncode != 0:
-        return _NoPush("Git would not push this branch:", _git_failure_text(dry))
-    setting = _push_setting(repo_dir, remote)
-    if deleted:
-        return _NoPush(
-            f"the push {setting} makes would delete {', '.join(deleted)} on {remote}; "
-            "espansr leaves deleting remote refs to you."
-        )
-    updates = []
-    for target, (source, forced) in planned.items():
-        oid = _git_in(repo_dir, "rev-parse", "--verify", "-q", source, timeout=30).stdout.strip()
-        kind = oid and _git_in(repo_dir, "cat-file", "-t", oid, timeout=30).stdout.strip()
-        if kind == "tag":
-            peeled = _git_in(
-                repo_dir, "rev-parse", "--verify", "-q", f"{oid}^{{commit}}", timeout=30
-            )
-            kind = "commit" if peeled.returncode == 0 else "tag of something other than a commit"
-        if kind != "commit":
-            return _NoPush(
-                f"the push {setting} makes would send {source}, which espansr cannot check "
-                f"({kind or 'unreadable'}); push it yourself."
-            )
-        updates.append(_PushUpdate(source, target, oid, forced))
-    refused = [
-        (src, target, why) for target, (src, why) in rejected.items() if target not in planned
-    ]
-    return _PushPlan(remote, branch, setting, urls, updates, refused)
-
-
-def _outgoing_local_only(
-    repo_dir: Path, local_only: list[str], plan: _PushPlan
-) -> "dict[str, OutgoingPrivacy] | str":
-    """What each planned update would send that it must not (see outgoing_privacy).
-
-    Every version in every commit a destination lacks is read, merges included,
-    for each URL the push goes to. Returns the
-    updates that would share a private or unclear version, keyed by target, or
-    the reason Git cannot say, so nothing is pushed.
-    """
-    from espansr.core.remote import OutgoingPrivacy, destination_commits, outgoing_privacy
-
-    found: dict[str, tuple[set, set]] = {}
-    for url in plan.urls:
-        # Read from the URL itself even though sync just fetched: a fetch refspec
-        # narrower than the remote's refs leaves deleted or retargeted refs unpruned.
-        present = destination_commits(repo_dir, url)
-        if present is None:
-            shown = _mask_url_credentials(url)
-            return f"could not read what {shown} already has, so espansr cannot check this push."
-        for update in plan.updates:
-            part = outgoing_privacy(
-                repo_dir, [update.oid], local_only, root="templates", excluded=present
-            )
-            if part is None:
-                return "could not check unpushed commits for local-only templates."
-            if part.private or part.unknown:
-                private, unknown = found.setdefault(update.target, (set(), set()))
-                private.update(part.private)
-                unknown.update(part.unknown)
-    return {
-        target: OutgoingPrivacy(sorted(private), sorted(unknown - private))
-        for target, (private, unknown) in found.items()
-    }
-
-
-def _report_private_push(
-    repo_dir: Path, plan: _PushPlan, found: "dict[str, OutgoingPrivacy]"
-) -> None:
-    """Say which planned updates would share local-only templates, and how to fix it."""
-    from espansr.core.remote import destination_commits
-
-    current = f"refs/heads/{plan.branch}"
-    sources = {update.target: update.source for update in plan.updates}
-    print(fail("Not pushing: unpushed commits include local-only templates:"))
-    others = []
-    for target, privacy in found.items():
-        source = sources[target]
-        if source != current:
-            others.append(source.removeprefix("refs/heads/"))
-        for path in [*privacy.private, *privacy.unknown]:
-            notes = []
-            if path in privacy.unknown:
-                notes.append("a version espansr cannot classify")
-            if source != current:
-                notes.append(f"in {source}, which {plan.setting} pushes")
-            print(f"  {path}" + (f" ({'; '.join(notes)})" if notes else ""))
-    if any(sources[target] == current for target in found):
-        upstream = _git_in(repo_dir, "rev-parse", "--abbrev-ref", "@{u}", timeout=30).stdout.strip()
-        fetched_from = _git_in(
-            repo_dir, "for-each-ref", "--format=%(upstream:remotename)", current, timeout=30
-        ).stdout.strip()
-        fetch_url = _git_in(repo_dir, "remote", "get-url", plan.remote, timeout=30).stdout.strip()
-        tip = _git_in(repo_dir, "rev-parse", "@{u}", timeout=30).stdout.strip()
-        # Resetting to the upstream helps only when the one destination still has it.
-        if (
-            upstream
-            and fetched_from == plan.remote
-            and plan.urls == [fetch_url]
-            and tip in (destination_commits(repo_dir, fetch_url) or [])
-        ):
-            print(
-                warn(
-                    f'Your files are unchanged. To take them out, run: git -C "{repo_dir}" reset '
-                    f"--soft {upstream} (it keeps every change and turns those commits back into "
-                    "uncommitted changes), then sync again."
-                )
-            )
-        else:
-            shown = _mask_url_credentials(", ".join(plan.urls))
-            print(
-                warn(
-                    f"Nothing was pushed and your files are unchanged. {plan.remote} pushes to "
-                    f"{shown}, which lacks those commits; take them out of {plan.branch}, then "
-                    "sync again."
-                )
-            )
-    if others:
-        print(
-            warn(
-                f"Nothing was pushed and your files are unchanged. Take those commits out of "
-                f"{', '.join(sorted(set(others)))}, or change {plan.setting}, then sync again."
-            )
-        )
-    print(warn("Continuing with reinstall."))
-
-
-def _sync_repository(repo_dir: Path, *, no_push: bool) -> bool:
-    """Fetch, rebase, and (unless ``no_push``) yolo-commit and push ``repo_dir``.
-
-    Returns True when the reinstall should proceed and False when the update
-    stopped short (conflict, unrestorable stash, failed commit). Git errors
-    that raise (timeouts, missing binary) propagate to the caller.
-    """
-    try:
-        fetched = _git_in(repo_dir, "fetch", "--prune")
-    except (OSError, subprocess.SubprocessError) as exc:
-        print(warn(f"git fetch failed ({exc}); reinstalling current checkout."))
-        return True
-    if fetched.returncode != 0:
-        print(warn("git fetch failed (offline?); reinstalling current checkout."))
-        return True
-
-    stashed = False
-    if _worktree_dirty(repo_dir):
-        before = _git_in(repo_dir, "rev-parse", "-q", "--verify", "refs/stash").stdout.strip()
-        stash = _git_in(repo_dir, "stash", "push", "-u", "-m", "espansr-sync")
-        stashed = stash.returncode == 0
-        after = _git_in(repo_dir, "rev-parse", "-q", "--verify", "refs/stash").stdout.strip()
-        if not stashed and after and after != before:
-            # Git saved the changes but could not reset the tree (a skip-worktree or
-            # assume-unchanged entry does this), so the tree's state is unclear.
-            print(fail("git stash saved your local changes but could not finish:"))
-            _print_indented(_git_failure_text(stash))
-            print(
-                warn(
-                    f"They are in 'git stash list' (espansr-sync) in {repo_dir} and may also "
-                    "still be in the working tree; check both before syncing again."
-                )
-            )
-            print(warn("Skipping pull, commit, push, and reinstall."))
-            return False
-
-    pull = _git_in(repo_dir, "pull", "--rebase")
-    if pull.returncode != 0:
-        if _conflicted_files(repo_dir) or "CONFLICT" in (pull.stdout + pull.stderr):
-            _git_in(repo_dir, "rebase", "--abort")
-            if stashed:
-                _git_in(repo_dir, "stash", "pop")
-            print(fail("Merge conflict during rebase \u2014 resolve it manually, then sync again."))
-            for path in _conflicted_files(repo_dir):
-                print(f"  conflict: {path}")
-            print(warn("Skipping reinstall because the rebase did not complete."))
-            return False
-        print(warn(f"git pull --rebase reported: {_git_failure_text(pull)}"))
-    else:
-        print(ok("Pulled latest changes."))
-
-    if stashed:
-        pop = _git_in(repo_dir, "stash", "pop")
-        if pop.returncode != 0:
-            # Any failed pop leaves a partial tree; committing or pushing it
-            # would publish half of the user's work, so stop here.
-            if _conflicted_files(repo_dir):
-                print(fail("Local changes conflicted with the update; resolve them manually."))
-            else:
-                print(fail("Could not restore your local changes after the update:"))
-                _print_indented(_git_failure_text(pop))
-            print(
-                warn(
-                    f"Your changes are saved in 'git stash list' (espansr-sync) in {repo_dir}; "
-                    "run 'git stash pop' there once the working tree is clean."
-                )
-            )
-            print(warn("Skipping commit, push, and reinstall until they are restored."))
-            return False
-
-    if no_push:
-        print(ok("Auto-push disabled (--no-push)."))
-        return True
-
-    from espansr.core.remote import staged_privacy
-
-    local_only, unknown = _checkout_privacy(repo_dir)
-    for path in local_only:
-        # This checkout is the shared bundle; other Git tools here can still commit it.
-        print(warn(f"Not committed: {path} is local only. Move it to {get_templates_dir()}."))
-    if unknown:
-        print(fail("Not committing or pushing: espansr cannot tell whether these are local only:"))
-        for path in unknown:
-            print(f"  {path}")
-        print(
-            warn(
-                'Each cannot be read, is not valid template JSON, or has a "local_only" that is '
-                "not true or false. Fix them, then sync again. Continuing with reinstall."
-            )
-        )
-        return True
-
-    if _worktree_dirty(repo_dir):
-        excluded = [f":(exclude,literal){path}" for path in local_only]
-        added = _git_in(repo_dir, "add", "-A", "--", ":/", *excluded)
-        if added.returncode != 0:
-            print(fail("Could not stage local changes:"))
-            _print_indented(_git_failure_text(added))
-            return False
-        # The commit takes the whole index, so check every staged version, however
-        # it was staged, and unstage only the ones that would share a private prompt.
-        held = staged_privacy(repo_dir, local_only, root="templates")
-        if held is None:
-            print(fail("Not committing: could not check staged changes for local-only templates."))
-            print(warn("Continuing with reinstall."))
-            return True
-        if held:
-            _git_in(repo_dir, "reset", "-q", "--", *[f":(literal){p}" for p in held])
-            for path in held:
-                if path not in local_only:
-                    print(warn(f"Not committed: the staged {path} is private or unclear."))
-        staged = _git_in(repo_dir, "diff", "--cached", "--quiet")
-        if staged.returncode != 0:
-            commit = _git_in(repo_dir, "commit", "-m", "espansr sync: local changes")
-            if commit.returncode != 0:
-                print(fail("Could not commit local changes (nothing was pushed):"))
-                _print_indented(_git_failure_text(commit))
-                return False
-            print(ok("Committed local changes."))
-            _print_committed_files(repo_dir)
-
-    ahead = _ahead_of_upstream(repo_dir)
-    if ahead is None:
-        print(warn("No upstream configured; push skipped."))
-        return True
-    if not ahead:
-        print(ok("Nothing to push."))
-        return True
-    # Push what Git is configured to push, and only after checking every ref of it
-    # against what each destination URL lacks; the checked objects are the ones sent.
-    plan = _plan_push(repo_dir)
-    if isinstance(plan, _NoPush):
-        print(warn(f"Not pushing: {plan.reason}"))
-        _print_indented(plan.detail)
-        print(warn("Continuing with reinstall."))
-        return True
-    found = _outgoing_local_only(repo_dir, local_only, plan)
-    if isinstance(found, str):
-        print(fail(f"Not pushing: {found}"))
-        print(warn("Continuing with reinstall."))
-        return True
-    if found:
-        _report_private_push(repo_dir, plan, found)
-        return True
-    for _, target, reason in plan.refused_by_git:
-        print(warn(f"Not pushed: Git rejects {target} {reason}."))
-    current = f"refs/heads/{plan.branch}"
-    considered = [u.source for u in plan.updates] + [src for src, _, _ in plan.refused_by_git]
-    if current not in considered:
-        print(warn(f"Not pushed: {plan.setting} does not push {current} to {plan.remote}."))
-    if not plan.updates:
-        return True
-    refspecs = [f"{'+' if u.force else ''}{u.oid}:{u.target}" for u in plan.updates]
-    push = _git_in(repo_dir, "push", "--no-follow-tags", plan.remote, *refspecs)
-    if push.returncode != 0:
-        print(warn("Could not push local changes (continuing with reinstall)."))
-        _print_indented(_git_failure_text(push))
-    else:
-        tags = [u.target for u in plan.updates if u.target.startswith("refs/tags/")]
-        branches = [u for u in plan.updates if u.target not in tags]
-        if [u.source for u in branches] == [current]:
-            also = (
-                f" and tags {', '.join(t.removeprefix('refs/tags/') for t in tags)}" if tags else ""
-            )
-            print(ok(f"Pushed local changes{also}."))
-        else:
-            names = ", ".join(u.target.removeprefix("refs/heads/") for u in plan.updates)
-            print(ok(f"Pushed to {plan.remote} as {plan.setting} does: {names}."))
-    return True
-
-
-def _run_sync(*, no_push: bool = False) -> int:
-    """Pull latest, optionally yolo-push, then reinstall \u2014 the one-button update.
-
-    Resolves the install location/OS from recorded metadata, pulls the project
-    repo with ``--rebase``; on a clean pull it commits and pushes any local
-    changes ("yolo") unless ``no_push``; then reruns the OS-appropriate
-    installer. Stops without reinstalling on a merge conflict, a stash that
-    cannot be restored, or a failed commit, so a broken tree is never
-    reinstalled and partial work is never pushed.
-    """
-    target = _resolve_install_target()
-    if target is None:
-        return 1
-    repo_dir, installer, platform = target
-
-    if not shutil.which("git") or not _is_git_worktree(repo_dir):
-        print(warn("Not a git checkout; skipping pull/push and reinstalling in place."))
-        return run_installer(repo_dir, installer, platform)
-
-    try:
-        proceed = _sync_repository(repo_dir, no_push=no_push)
-    except subprocess.TimeoutExpired as exc:
-        print(
-            fail(
-                f"{_describe_git_command(exc)} timed out after {int(exc.timeout)} s; "
-                "check your network connection and rerun 'espansr sync'."
-            )
-        )
-        print(warn("Skipping reinstall because the update did not complete."))
-        return 1
-    except (OSError, subprocess.SubprocessError) as exc:
-        print(fail(f"git failed: {exc}"))
-        print(warn("Skipping reinstall because the update did not complete."))
-        return 1
-
-    if not proceed:
-        return 1
-    return run_installer(repo_dir, installer, platform)
-
-
 def cmd_sync(args) -> int:
-    """Pull latest, push local changes if clean, then reinstall locally.
+    """Pull official starter updates into local Espanso."""
+    from espansr.core.shared_sync import SyncError, sync_official
 
-    The one-button update for a machine that was already installed once: it
-    rebases the project repo onto the latest, "yolo" commits and pushes any
-    local changes when there is no conflict, and reruns the installer recorded
-    at first install. ``--no-push`` performs a pull-only update.
-    """
-    return _run_sync(no_push=getattr(args, "no_push", False))
+    try:
+        result = sync_official()
+    except SyncError as exc:
+        print(fail(str(exc)))
+        return 1
+    for line in result.lines():
+        print(line)
+    return 0
 
 
 # ── Process-layer commands: check-output, workflows, packet ──────────────────
@@ -2583,15 +1995,14 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     sync_parser = subparsers.add_parser(
         "sync",
-        help="Pull latest, push local changes if clean, then reinstall locally",
+        help="Pull official starter updates and apply them to local Espanso",
     )
     sync_parser.add_argument(
         "--no-push",
-        dest="no_push",
         action="store_true",
-        default=False,
-        help="Pull and reinstall only; do not auto-commit/push local changes",
+        help="Accepted for compatibility. Sync always pulls only.",
     )
+    sync_parser.add_argument("--official", action="store_true", help=argparse.SUPPRESS)
     record_parser = subparsers.add_parser(
         "record-install",
         help="Record install metadata for 'espansr refresh' (used by installers)",

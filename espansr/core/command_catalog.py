@@ -17,16 +17,16 @@ LAUNCHER_NAME = "Open Editor"
 LAUNCHER_DESCRIPTION = "Launch the full espansr editor window."
 LAUNCHER_PREVIEW = "Opens the full espansr editor so you can browse, edit, and sync templates."
 SYNC_TRIGGER = ":sync"
-SYNC_NAME = "Sync & Reinstall"
-SYNC_DESCRIPTION = "Pull the latest version, push local changes if clean, then reinstall locally."
+SYNC_NAME = "Sync Shared Starters"
+SYNC_DESCRIPTION = "Pull official shared starter updates into local Espanso."
 SYNC_PREVIEW = (
-    "Runs `espansr sync`: rebases the project repo onto the latest, pushes your local "
-    "changes when there is no conflict, then reruns the installer recorded at first install."
+    "Runs `espansr sync` to update shared starters from official GitHub main. "
+    "Local edits and shortcuts stay on this machine."
 )
 
 LOCAL_ONLY_TEXT = (
-    "Local only: expands on this machine; espansr never syncs, pushes, delivers, "
-    "or publishes it. A program that reads this template folder itself can still read it."
+    "Local only templates expand on this machine. Espansr keeps them out of template remotes, "
+    "maintainer delivery, and the capability catalog. A program with file access can still read it."
 )
 
 _PREVIEW_MAX_LINES = 4

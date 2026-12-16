@@ -56,7 +56,7 @@ _CLI: List[Entry] = [
     ("publish", "publish local templates to Espanso"),
     ("pull", "pull remote templates and refresh Espanso"),
     ("push", "push local templates to the remote"),
-    ("sync", "pull, push local changes, and reinstall"),
+    ("sync", "pull official starter updates into local Espanso"),
     ("starters", "reconcile bundled starter templates"),
     ("retire", "back up and delete a template"),
     ("remote", "manage the template Git remote"),
@@ -93,7 +93,7 @@ _DISCOVERY: List[Entry] = [
     (":aopen", "open the full espansr editor"),
     (":coms", "open the live command popup"),
     (":espansr", "expand this static quick reference"),
-    (":sync", "pull, push, and reinstall espansr"),
+    (":sync", "pull official starter updates"),
 ]
 
 _FOOTER = "\n".join(

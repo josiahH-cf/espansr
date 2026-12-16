@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **Sync** now pulls official starter updates into local Espanso. GUI Sync,
+  `:sync`, and `espansr sync` preserve edits and report skipped shared items.
+  Use the verified refresh flow to migrate older installations. The explicit
+  maintainer delivery workflow still publishes to GitHub.
+
 - `:dot-night` and `:dot-morning` now remember changes to checkpoint wording
   and waits without asking twice. You still decide whether to move a date
   and where to resume in the morning.
@@ -20,7 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   across downtime. Conflicting owner and client evidence stays visible.
 
 - Releases never rewrite a starter listed in `preserved-starters.json`. Setup,
-  refresh, publish and `espansr starters` skip it and report the bundled
+  refresh, Sync and `espansr starters` skip it and report the bundled
   update they skipped: file, digests, changed fields, the skipped bundled file
   and the command that applies it. `espansr starters --adopt FILE` applies it
   when you decide to, after a byte-exact backup, and keeps the file preserved.

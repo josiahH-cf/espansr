@@ -178,7 +178,7 @@ def test_both_windows_keep_copy_actions_across_clipboard_modes(qtbot, clipboard_
         reference._detail_widget._copy_prompt_btn.click()
         qtbot.waitUntil(lambda: QApplication.clipboard().text() == entry.content, timeout=5000)
         assert cli.cmd_configure_remote_desktop(SimpleNamespace(auto=True)) == 0
-        editor._on_repo_sync_done(0)
+        editor._on_repo_sync_done("Synthetic sync failure")
         assert editor._remote_paste_toggle.isChecked() is remote
         assert clipboard_config.read_bytes() == expected
 

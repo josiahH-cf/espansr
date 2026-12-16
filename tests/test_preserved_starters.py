@@ -199,11 +199,10 @@ def test_setup_after_a_release_keeps_a_preserved_starter_and_reports_it(release,
         patch("espansr.__main__.generate_launcher_file", return_value=True),
         patch("espansr.__main__.generate_commands_popup_file", return_value=True),
         patch("espansr.__main__.generate_sync_file", return_value=True),
-        patch("espansr.integrations.espanso.sync_to_espanso", return_value=True) as sync,
     ):
         assert cmd_setup(None) == 0
 
-    sync.assert_called_once_with(update_bundled=False, bundled_dir=bundled)  # projected
+    assert (espanso_dir / "match" / "espansr.yml").is_file()
     assert (live / "finance_review.json").read_bytes() == mine
     assert (live / "regular.json").read_bytes() == (bundled / "regular.json").read_bytes()
     out = capsys.readouterr().out

@@ -98,12 +98,11 @@ def test_process_singletons_start_fresh_each_test(tmp_path):
     assert get_template_manager().templates_dir.is_relative_to(tmp_path)
 
 
-def test_cli_auto_pull_is_disabled():
-    """CLI handlers never construct a RemoteManager for their startup auto-pull."""
+def test_listing_does_not_pull_a_template_remote():
+    """Reading the live template list never invokes the optional template remote."""
     import espansr.__main__ as cli
 
     with patch("espansr.core.remote.RemoteManager", side_effect=AssertionError("auto-pull ran")):
-        cli._auto_pull_if_configured()
         assert cli.cmd_list(None) == 0
 
 

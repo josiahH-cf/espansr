@@ -47,7 +47,7 @@ def test_sync_calls_sync_to_espanso(make_window):
     ) as mock_sync:
         window._sync_btn.click()
 
-    mock_sync.assert_called_once_with(update_bundled=True)
+    mock_sync.assert_called_once_with(update_bundled=False)
 
 
 def test_pull_latest_calls_remote_and_sync(make_window):

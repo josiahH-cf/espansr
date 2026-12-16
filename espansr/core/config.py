@@ -126,7 +126,7 @@ class RemoteConfig:
     """Configuration for git-backed remote template sync."""
 
     url: str = ""  # Git remote URL (empty = not configured)
-    auto_pull: bool = True  # Pull on startup before template-loading commands
+    auto_pull: bool = True  # Legacy RemoteManager preference; startup no longer pulls
     last_pull: str = ""  # ISO timestamp of last successful pull
     last_push: str = ""  # ISO timestamp of last successful push
 

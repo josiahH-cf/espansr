@@ -497,7 +497,8 @@ def test_generate_sync_windows_uses_visible_console(tmp_path):
         patch("espansr.integrations.espanso.get_match_dir", return_value=match_dir),
         patch("espansr.integrations.espanso.is_wsl2", return_value=False),
         patch("espansr.integrations.espanso.is_windows", return_value=True),
-        patch("shutil.which", return_value=r"C:\Program Files\espansr\espansr.exe"),
+        patch("sys.executable", r"C:\candidate\Scripts\python.exe"),
+        patch("shutil.which", return_value=r"C:\old\espansr.exe"),
     ):
         from espansr.integrations.espanso import generate_sync_file
 
@@ -511,8 +512,10 @@ def test_generate_sync_windows_uses_visible_console(tmp_path):
     assert params["shell"] == "powershell"
     assert "Start-Process" in cmd
     assert "-WindowStyle Hidden" not in cmd  # console must be visible for progress
-    assert "espansr.exe" in cmd
+    assert r"C:\candidate\Scripts\python.exe" in cmd
     assert "'sync'" in cmd
+    assert "--official" in cmd
+    assert "espansr.exe" not in cmd
     assert "pythonw" not in cmd
 
 

@@ -1,6 +1,7 @@
 """Main window for espansr."""
 
 import base64
+import logging
 import sys
 from datetime import datetime
 from typing import Optional
@@ -20,6 +21,7 @@ from PyQt6.QtWidgets import (
 )
 
 from espansr.core.config import get_config, get_config_manager, load_config_fresh, save_config
+from espansr.core.shared_sync import SyncError, SyncResult, sync_official
 from espansr.core.workflows import load_workflow_catalog
 from espansr.ui.clipboard_mode import RemotePasteToggle
 from espansr.ui.template_browser import TemplateBrowserWidget
@@ -36,20 +38,20 @@ AUTO_SYNC_INTERVAL_MS = 5 * 60 * 1000  # 5 minutes
 
 
 class _RepoSyncWorker(QObject):
-    """Runs ``espansr sync`` (pull → push-if-clean → reinstall) off the UI thread."""
+    """Run the official pull and local projection off the UI thread."""
 
-    finished = pyqtSignal(int)
+    finished = pyqtSignal(object)
 
     def run(self) -> None:
-        """Execute the sync and emit its exit code."""
-        rc = 1
         try:
-            from espansr.__main__ import _run_sync
-
-            rc = _run_sync(no_push=False)
+            result = sync_official()
+        except SyncError as exc:
+            self.finished.emit(str(exc))
         except Exception:
-            rc = 1
-        self.finished.emit(rc)
+            logging.getLogger(__name__).exception("Official starter Sync failed")
+            self.finished.emit("Sync stopped unexpectedly. See the console for details.")
+        else:
+            self.finished.emit(result)
 
 
 class MainWindow(QMainWindow):
@@ -79,18 +81,17 @@ class MainWindow(QMainWindow):
 
         self._sync_btn = QPushButton("Publish")
         self._sync_btn.setToolTip("Publish templates to Espanso (Ctrl+S)")
-        self._sync_btn.clicked.connect(self._do_sync)
+        self._sync_btn.clicked.connect(lambda: self._do_sync())
         toolbar.addWidget(self._sync_btn)
 
-        self._pull_latest_btn = QPushButton("Pull Latest")
-        self._pull_latest_btn.setToolTip("Pull latest templates from remote and refresh Espanso")
+        self._pull_latest_btn = QPushButton("Pull Template Remote")
+        self._pull_latest_btn.setToolTip("Pull from your separately configured template remote")
         self._pull_latest_btn.clicked.connect(self._do_pull_latest)
         toolbar.addWidget(self._pull_latest_btn)
+        self._pull_latest_btn.setVisible(bool(self._config.remote.url))
 
         self._sync_repo_btn = QPushButton("Sync")
-        self._sync_repo_btn.setToolTip(
-            "Pull the latest version, push local changes if clean, then reinstall locally"
-        )
+        self._sync_repo_btn.setToolTip("Pull official shared starters into local Espanso")
         self._sync_repo_btn.clicked.connect(self._do_repo_sync)
         toolbar.addWidget(self._sync_repo_btn)
 
@@ -380,19 +381,19 @@ class MainWindow(QMainWindow):
 
     # ── Publish ─────────────────────────────────────────────────────────────
 
-    def _do_sync(self, save_current: bool = True, update_bundled: bool = True) -> None:
+    def _do_sync(self, save_current: bool = True) -> None:
         """Publish templates to Espanso and update the status bar."""
+        if not self._sync_repo_btn.isEnabled():
+            return
         self._sync_btn.setEnabled(False)
         try:
             from espansr.integrations.espanso import sync_to_espanso
             from espansr.integrations.validate import validate_all
 
-            saved_current = False
             if save_current and self._editor.has_unsaved_changes():
                 template = self._editor.save_current(emit_signal=False)
                 if template is None:
                     return
-                saved_current = True
                 self._browser.refresh()
                 self._browser.select_template_by_name(template.name)
 
@@ -413,7 +414,7 @@ class MainWindow(QMainWindow):
             import espansr.integrations.espanso as _espanso_mod
 
             _espanso_mod._last_sync_count = 0
-            result = sync_to_espanso(update_bundled=update_bundled and not saved_current)
+            result = sync_to_espanso(update_bundled=False)
             count = _espanso_mod._last_sync_count
             now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
             if result:
@@ -489,12 +490,7 @@ class MainWindow(QMainWindow):
             self._update_espanso_status()
 
     def _do_repo_sync(self) -> None:
-        """Pull latest, push local changes if clean, then reinstall — off the UI thread.
-
-        Distinct from ``_do_sync`` (which publishes templates to Espanso): this
-        runs ``espansr sync`` on a worker thread so the git + installer work does
-        not freeze the window.
-        """
+        """Pull official starters in the background."""
         if self._editor.has_unsaved_changes():
             self.statusBar().showMessage(
                 "Sync blocked: save or discard current changes first",
@@ -503,10 +499,9 @@ class MainWindow(QMainWindow):
             return
 
         self._sync_repo_btn.setEnabled(False)
-        self.statusBar().showMessage(
-            "Syncing: pulling latest, pushing local changes, and reinstalling…",
-            0,
-        )
+        self._sync_btn.setEnabled(False)
+        self._pull_latest_btn.setEnabled(False)
+        self.statusBar().showMessage("Syncing official shared starters…", 0)
 
         # Keep references on self so neither thread nor worker is garbage-collected
         # mid-run; both are cleaned up via deleteLater when the worker finishes.
@@ -520,22 +515,26 @@ class MainWindow(QMainWindow):
         self._sync_thread.finished.connect(self._sync_thread.deleteLater)
         self._sync_thread.start()
 
-    def _on_repo_sync_done(self, rc: int) -> None:
-        """Re-enable the Sync button and report the outcome."""
+    def _on_repo_sync_done(self, result: SyncResult | str) -> None:
+        """Show skipped official entries without displaying local prompt text."""
         self._sync_repo_btn.setEnabled(True)
+        self._sync_btn.setEnabled(True)
+        self._pull_latest_btn.setEnabled(True)
         self._remote_paste_toggle.refresh()
-        if rc == 0:
-            self.statusBar().showMessage(
-                "Sync complete: pulled latest, pushed local changes, and reinstalled",
-                5000,
-            )
-        else:
-            self.statusBar().showMessage(
-                "Sync stopped (merge conflict or error) — see the console for details",
-                0,
-            )
         self._browser.refresh()
         self._update_espanso_status()
+        if isinstance(result, SyncResult):
+            self._sync_repo_btn.setToolTip("\n".join(result.lines()))
+            status = f"Sync complete. {result.changed} shared file(s) changed."
+            if result.skipped:
+                first = next(iter(sorted(result.skipped)))
+                status += (
+                    f" Skipped {first} ({len(result.skipped)} total). Hover over Sync for details."
+                )
+            self.statusBar().showMessage(status, 0 if result.skipped else 8000)
+        else:
+            self._sync_repo_btn.setToolTip(str(result))
+            self.statusBar().showMessage(str(result), 0)
 
     def _toggle_auto_sync(self, state: int) -> None:
         """Start or stop the auto-sync timer."""
@@ -591,12 +590,12 @@ class MainWindow(QMainWindow):
         """Refresh browser and Espanso output after a template is saved."""
         self._browser.refresh()
         self._browser.select_template_by_name(template.name)
-        self._do_sync(save_current=False, update_bundled=False)
+        self._do_sync(save_current=False)
 
     def _on_template_deleted(self, template) -> None:
         """Clear deleted template state and publish the remaining templates."""
         self._editor.clear()
-        self._do_sync(save_current=False, update_bundled=False)
+        self._do_sync(save_current=False)
 
     def _on_splitter_moved(self, pos: int, index: int) -> None:
         """Persist splitter position when the user drags it."""

@@ -335,7 +335,7 @@ def test_pull_keeps_a_template_whose_privacy_is_unknown_like_a_private_one(store
     assert path.read_bytes() == kept
 
 
-# ── Install checkout: espansr sync's _sync_repository ───────────────────────
+# ── Delivery checkout fixture ───────────────────────
 
 
 @pytest.fixture()
@@ -349,137 +349,6 @@ def checkout(tmp_path, git_identity, monkeypatch):
     _git(repo, "commit", "-q", "-m", "init")
     _git(repo, "push", "-q", "-u", "origin", "main")
     return repo, upstream
-
-
-def _sync(repo: Path) -> bool:
-    import espansr.__main__ as cli
-
-    return cli._sync_repository(repo, no_push=False)
-
-
-@pytest.mark.parametrize(
-    "damage",
-    [
-        pytest.param(_cut_at_mark, id="cut-before-the-mark"),
-        pytest.param(_set_local_only("true"), id="string-true"),
-        pytest.param(_not_utf8, id="not-utf8"),
-    ],
-)
-def test_sync_neither_commits_nor_pushes_while_privacy_is_unknown(checkout, capsys, damage):
-    repo, upstream = checkout
-    damage(_template(repo / "templates" / "mine.json", "Mine", f"{SECRET} body", local_only=True))
-    _template(repo / "templates" / "shared.json", "Shared", "shared v2")
-    assert _sync(repo) is True  # the reinstall still runs
-    assert "cannot tell whether these are local only" in capsys.readouterr().out
-    assert _local_commits_with_secret(repo) == ""
-    assert not _remote_holds_secret(upstream)
-
-
-def test_sync_never_pushes_a_matching_branch_that_holds_a_private_version(checkout, capsys):
-    """With push.default=matching, the push also sends feature, so it is checked and refused."""
-    repo, upstream = checkout
-    _git(repo, "checkout", "-q", "-b", "feature")
-    _template(repo / "templates" / "feature.json", "Feature")
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-q", "-m", "feature")
-    _git(repo, "push", "-q", "-u", "origin", "feature")
-    _template(repo / "templates" / "mine.json", "Mine", f"{SECRET} body", local_only=True)
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-q", "-m", "private work on feature")
-    _git(repo, "checkout", "-q", "main")
-    _git(repo, "config", "push.default", "matching")
-    _template(repo / "templates" / "shared.json", "Shared", "shared v2")
-    before = _git(upstream, "rev-parse", "main", "feature")
-    assert _sync(repo) is True
-    assert _git(upstream, "rev-parse", "main", "feature") == before  # nothing pushed
-    assert not _remote_holds_secret(upstream)
-    out = capsys.readouterr().out
-    assert "templates/mine.json (in refs/heads/feature, which push.default=matching pushes)" in out
-
-
-@pytest.mark.parametrize(
-    ("settings", "branch", "expected"),
-    [
-        ({}, "main", ("origin", [("refs/heads/main", "refs/heads/main")])),
-        ({"push.default": "simple"}, "work", None),  # Git refuses a differently named upstream
-        (
-            {"push.default": "upstream"},
-            "work",
-            ("origin", [("refs/heads/work", "refs/heads/main")]),
-        ),
-        ({"push.default": "current"}, "work", ("origin", [("refs/heads/work", "refs/heads/work")])),
-        (
-            {"push.default": "matching"},
-            "main",
-            ("origin", [("refs/heads/main", "refs/heads/main")]),
-        ),
-        ({"push.default": "nothing"}, "main", None),
-        (
-            {"remote.pushDefault": "fork"},
-            "main",
-            ("fork", [("refs/heads/main", "refs/heads/main")]),
-        ),
-        (
-            {"remote.origin.push": "refs/heads/main:refs/heads/elsewhere"},
-            "main",
-            ("origin", [("refs/heads/main", "refs/heads/elsewhere")]),
-        ),
-        (
-            {"remote.origin.push": "HEAD"},
-            "main",
-            ("origin", [("refs/heads/main", "refs/heads/main")]),
-        ),
-    ],
-)
-def test_sync_plans_the_push_git_itself_would_make(checkout, settings, branch, expected):
-    import espansr.__main__ as cli
-
-    repo, upstream = checkout
-    _git(repo, "remote", "add", "fork", str(upstream))
-    if branch != "main":
-        _git(repo, "checkout", "-q", "-b", branch, "--track", "origin/main")
-    for key, value in settings.items():
-        _git(repo, "config", key, value)
-    _git(repo, "commit", "-q", "--allow-empty", "-m", "ahead")
-    plan = cli._plan_push(repo)
-    if expected is None:
-        assert isinstance(plan, cli._NoPush)
-        return
-    assert (plan.remote, [(u.source, u.target) for u in plan.updates]) == expected
-    assert [u.oid for u in plan.updates] == [_git(repo, "rev-parse", "HEAD").strip()]
-
-
-def _stage_private_version_git_will_not_refresh(repo: Path) -> None:
-    shared = repo / "templates" / "shared.json"
-    public = shared.read_bytes()
-    _template(shared, "Shared", f"{SECRET} body", local_only=True)
-    _git(repo, "add", "templates/shared.json")
-    _git(repo, "update-index", "--assume-unchanged", "templates/shared.json")
-    shared.write_bytes(public)  # the file looks shared again; git add -A will not look
-
-
-def test_sync_never_commits_a_staged_private_version_git_did_not_refresh(checkout, capsys):
-    repo, upstream = checkout
-    _stage_private_version_git_will_not_refresh(repo)
-    gitdir = Path(_git(repo, "rev-parse", "--absolute-git-dir").strip())
-    (gitdir / "refs" / "stash.lock").write_text("")  # another git process holds refs/stash
-    _template(repo / "templates" / "other.json", "Other")
-    assert _sync(repo) is True
-    assert "Not committed: the staged templates/shared.json" in capsys.readouterr().out
-    assert _local_commits_with_secret(repo) == ""
-    assert "templates/other.json" in _git(upstream, "ls-tree", "-r", "--name-only", "main")
-    assert not _remote_holds_secret(upstream)
-
-
-def test_sync_stops_when_git_stash_saves_changes_but_cannot_finish(checkout, capsys):
-    repo, upstream = checkout
-    _stage_private_version_git_will_not_refresh(repo)
-    assert _sync(repo) is False
-    out = capsys.readouterr().out
-    assert "git stash saved your local changes but could not finish" in out
-    assert "espansr-sync" in _git(repo, "stash", "list")
-    assert _local_commits_with_secret(repo) == ""
-    assert not _remote_holds_secret(upstream)
 
 
 # ── Delivery, catalog, starters ─────────────────────────────────────────────
