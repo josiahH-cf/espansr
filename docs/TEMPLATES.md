@@ -25,8 +25,10 @@ template files:
 - `:coms` opens a lightweight popup showing your available triggers (`espansr-commands.yml`)
 - `:sync` runs `espansr sync` — pull official shared starters into local Espanso (`espansr-sync.yml`)
 
-In `:coms`, type an exact trigger such as `:sync` to put it first, or describe
-the job in ordinary words. Commands can appear in more than one group. Find
+In `:coms`, a literal trigger comes first, including custom triggers such as
+`/sync/`. If the case differs, the popup also checks for a case-insensitive
+match. Ordinary phrases such as “I can’t decide” work too.
+Commands can appear in more than one group. Find
 `:work-merge` under both **Keep work moving** and **Git, setup & files**.
 `:project-init-llm` also appears under **Create images & prompts**.
 
@@ -55,9 +57,11 @@ Use `:espansr` for the current quick reference list.
 Use `:cb-sync` with the exact shared workbook from private context. Build an
 upcoming agenda from stated priorities or reconcile decisions and actions from
 selected evidence for a completed meeting. Related topics can share a bullet.
-Check write access before asking for approval. If either the workbook or
-calendar is read-only, preview the agenda and invite together and flag missing links. Seek
-approval only for available writes. Update the approved agenda and invite block on the exact
+Check write access before asking for approval and again before writing.
+If either the agenda cell or the invite is unwritable, provide both as text,
+flag missing links and hold both edits and their history. Independent Tracker
+edits can still proceed with approval. When both surfaces are writable,
+update the approved agenda and invite block on the exact
 Monday or Thursday occurrence, with superseded topics and open actions tracked
 in the existing workbook. Use the same agenda link in the unsent email draft.
 Use `:cb-agenda` for a standalone agenda draft.
@@ -145,10 +149,9 @@ expanding the presentation to fit the material with no imposed length limit, and
 it shows the result inline in the console or chat by default (HTML or another
 export only on explicit request). It differs from `:explain`, which distills
 ordinary material to one page and walks through spec packs in practice, and from
-`:reality-min`, a tightly bounded one-or-two-sentence account: `:show-me` scales
-presentation to the material
-instead of compressing to a fixed size, and it never triggers project cleanup,
-approval gates, or task execution merely to explain something.
+`:reality-min`, which briefly summarizes what happened, what is true, or what
+would happen. `:show-me` scales the presentation to the material. Explanations
+alone never trigger project cleanup, approval gates, or task execution.
 
 Use `:dictation-to-pdf` to turn rough dictation, notes, and references into a
 finished PDF with checked pages, links, and assets. Reach for `:show-me` for
@@ -199,7 +202,8 @@ prose style.
 
 Use `:cliche` on supplied text, a referenced source, or the most recent
 eligible prose already in view when its marker is blank. It preserves meaning,
-document type, links and useful structure while reducing decorative emphasis.
+document type, links, useful structure and explicitly requested formatting.
+It can reduce decorative emphasis.
 It returns only edited text and makes no authorship or AI-detector guarantees.
 
 Use `:article-flow-revision` in GPT to revise an article on The Productive
@@ -338,14 +342,12 @@ alignment; it takes appended notes after its final marker and no longer carries
 an optional yolo ship section. Use `:docs-qa`, also a review-category note, when
 the requested work is limited to documentation alignment.
 
-Use `:adversary-review` for an independent, read-only adversarial review of work
-that is claimed complete. It re-derives the requirements from the spec of record,
-verifies claims by running the checks rather than reading the summary, and answers
-in order whether the spec was executed in full, whether the application is stable,
-what changed outside the spec, what risk the change carries, what loose ends
-remain, what work and tests are missing, how the spec itself should be tightened,
-and which governance or documentation updates are due, closing with a PASS, PASS
-WITH FOLLOW-UPS, or FAIL verdict. A Blocker means FAIL. A Major finding without
+Use `:adversary-review` for an independent, read-only review of work claimed
+complete. The report opens with `ADVERSARY REVIEW` and puts the verdict on
+the second line. It derives requirements from the spec of record, runs the
+checks and reports material findings about stability, unintended changes,
+risks, missing work, tests, governance and documentation. It also identifies
+where the spec needs clarification. A Blocker means FAIL. A Major finding without
 a Blocker means PASS WITH FOLLOW-UPS. Minor findings and notes still appear
 under PASS. Mark an unobserved requirement Unverified and name the missing
 observation. It counts as Major unless a Blocker applies. When the spec
@@ -677,8 +679,9 @@ problem alone does not establish that setup was deferred.
 The retired System record is a historical reference. `:project-decision-helper`
 keeps reversible choices brief and asks only questions that can affect the
 choice. `:project-personal-growth` mirrors the guide in the Vault. Record
-observed progress directly, and confirm proposed changes to plans or
-milestones before applying them.
+clear progress on existing steps or milestones directly. Get confirmation
+before changing the plan, milestones, sequence or specifications. Keep the
+separate confirmation rules for litmus answers and completion.
 
 ## Dot Morning and Night
 
@@ -706,11 +709,11 @@ Both reviews leave tasks labeled `na-ai` unchanged and suggest any edit in
 one line. Length limits govern new wording. Existing text stays intact unless
 you direct a change.
 
-Both reviews use the current checkpoint from Day. A wording edit, a known
-wait with its check-by date or clearing a resolved wait needs no second
-confirmation. Morning reads back the saved result. If Night changes the
-wording and suggests a different date, the original date stays in place
-until you choose. Either review asks for your decision before adding,
+Both reviews use the current checkpoint from Day. Apply a wording edit
+only when you have authorized it. A suggested date remains pending even
+when the wording is approved. A known wait with its check-by date or
+clearing a resolved wait needs no second confirmation. Morning reads back
+the saved result. Either review asks for your decision before adding,
 removing, reordering or redating checkpoints, changing a mode or milestone,
 or creating an entrypoint, unless you already gave that direction. Saving
 the morning position takes its own confirmation. Private check-ins stay

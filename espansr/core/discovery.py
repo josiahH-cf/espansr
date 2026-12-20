@@ -184,7 +184,7 @@ PROMPT_SECTIONS: Tuple[HelpSection, ...] = (
             ),
             (
                 ":adversary-review",
-                "adversarial review of finished work against its spec, with a verdict",
+                "review completed work against its spec and lead with the verdict",
             ),
             (":litmus", "draft a fresh-model verification brief and binary human-outcome checks"),
             (
@@ -301,7 +301,7 @@ PROMPT_SECTIONS: Tuple[HelpSection, ...] = (
             ),
             (
                 ":reality-min",
-                "one or two sentences and up to ten bullets on exactly what was done",
+                "summarize what happened, what is true, or what would happen",
             ),
             (":gaps", "critical review modes for gaps and principles"),
             (":falsify", "pressure-test one claim with a skeptical debate partner"),

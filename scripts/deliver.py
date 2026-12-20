@@ -284,6 +284,7 @@ class Delivery:
         self.merged: tuple[str, int] | None = None
         # The full commit a resumed run reinstalls from (main after the fast-forward).
         self.install_commit = ""
+        self.candidate = ""
 
     # ── helpers ──────────────────────────────────────────────────────────────
 
@@ -299,8 +300,15 @@ class Delivery:
     def _must(self, result, code: int, what: str):
         if result.returncode != 0:
             detail = (getattr(result, "stderr", "") or getattr(result, "stdout", "") or "").strip()
-            raise DeliveryError(code, f"{what} failed (exit {result.returncode}): {detail}")
+            raise DeliveryError(code, f"{what} failed (exit {result.returncode}): {masked(detail)}")
         return result
+
+    def _commit_id(self, ref: str, code: int) -> str:
+        result = self._git("rev-parse", "--verify", f"{ref}^{{commit}}")
+        sha = self._must(result, code, f"reading {ref}").stdout.strip()
+        if not re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", sha):
+            raise DeliveryError(code, f"Git did not report a full commit ID for {ref}")
+        return sha
 
     def _push_urls(self, code: int) -> list[str]:
         """Every URL ``git push origin`` sends to (a pushurl, several, pushInsteadOf applied)."""
@@ -601,7 +609,11 @@ class Delivery:
                     "meanwhile); nothing was stashed. Resolve it and rerun",
                 )
 
+        self.candidate = self._commit_id("HEAD", EXIT_PREFLIGHT)
+
     def local_checks(self) -> None:
+        if not self.candidate:
+            self.candidate = self._commit_id("HEAD", EXIT_CHECKS)
         worktree = Path(tempfile.mkdtemp(prefix="esp-deliver-"))
         worktree.rmdir()
         # Check the whole committed tree even when the release checkout is sparse.
@@ -615,7 +627,7 @@ class Delivery:
                 "add",
                 "--detach",
                 str(worktree),
-                "HEAD",
+                self.candidate,
             ),
             EXIT_CHECKS,
             "git worktree add",
@@ -642,20 +654,24 @@ class Delivery:
         # Read the outgoing commits again as they are now (committed, rebased),
         # and the branch the push sends, so nothing private is pushed whatever
         # changed since preflight.
-        carried = self._local_only_history(f"refs/heads/{self.branch}", EXIT_PUBLISH)
+        ref = f"refs/heads/{self.branch}"
+        current = self._commit_id(ref, EXIT_PUBLISH)
+        carried = self._local_only_history(current, EXIT_PUBLISH)
         if carried:
             raise DeliveryError(
                 EXIT_PUBLISH,
                 f"unpushed commits carry local-only templates, never delivered: {carried}",
             )
+        if current != self.candidate:
+            raise DeliveryError(EXIT_PUBLISH, f"{self.branch} moved since preflight. Rerun checks.")
+        # A concurrent local commit after the comparison cannot change the push.
         force_options = [] if self.ordinary_push else ["--force-with-lease"]
         self._must(
-            self._git("push", *force_options, "-u", "origin", self.branch),
+            self._git("push", *force_options, "origin", f"{self.candidate}:{ref}"),
             EXIT_PUBLISH,
             "git push",
         )
-        existing = self._run(["gh", "pr", "view", self.branch, "--json", "number,state,url"])
-        info = json.loads(existing.stdout) if existing.returncode == 0 else {}
+        info = self._pull_request(self.branch, EXIT_PUBLISH, allow_missing=True)
         if info.get("state") != "OPEN":
             with tempfile.NamedTemporaryFile(
                 "w", suffix=".md", delete=False, encoding="utf-8"
@@ -683,40 +699,102 @@ class Delivery:
                 )
             finally:
                 os.unlink(handle.name)
-            info = json.loads(
-                self._must(
-                    self._run(["gh", "pr", "view", self.branch, "--json", "number,state,url"]),
-                    EXIT_PUBLISH,
-                    "gh pr view",
-                ).stdout
-            )
-        self.pr_number = int(info["number"])
+            info = self._pull_request(self.branch, EXIT_PUBLISH)
+        self.pr_number = info["number"]
         self.pr_url = info.get("url", "")
+
+    def _query(self, argv: list[str], code: int, timeout: float = 60):
+        what = " ".join(argv[:3])
+        try:
+            return self._run(argv, timeout=timeout, encoding="utf-8", errors="replace")
+        except subprocess.TimeoutExpired as exc:
+            raise DeliveryError(code, f"{what} timed out after {timeout:g}s") from exc
+        except OSError as exc:
+            raise DeliveryError(code, f"{what} failed: {masked(str(exc))}") from exc
+
+    def _pull_request(self, target: str, code: int, *, allow_missing: bool = False) -> dict:
+        fields = "number,state,url,headRefOid,baseRefName"
+        result = self._query(["gh", "pr", "view", target, "--json", fields], code)
+        if (
+            allow_missing
+            and result.returncode == 1
+            and result.stderr.lower().startswith("no pull requests")
+        ):
+            return {}
+        self._must(result, code, "gh pr view")
+        try:
+            info = json.loads(result.stdout)
+            if (
+                isinstance(info, dict)
+                and type(info.get("number")) is int
+                and info["number"] > 0
+                and info.get("state") in ("OPEN", "CLOSED", "MERGED")
+            ):
+                return info
+        except (ValueError, RecursionError):
+            pass
+        raise DeliveryError(code, "gh pr view returned invalid pull request data")
+
+    def _check_head(self, number: str) -> None:
+        info = self._pull_request(number, EXIT_CI)
+        if (
+            str(info["number"]) != number
+            or info["state"] != "OPEN"
+            or info.get("baseRefName") != "main"
+            or info.get("headRefOid") != self.candidate
+        ):
+            raise DeliveryError(
+                EXIT_CI, f"PR #{number} must be open against main at tested commit {self.candidate}"
+            )
+
+    def _ci_checks(self, number: str) -> list[dict]:
+        query = ["gh", "pr", "checks", number, "--json", "name,bucket,state"]
+        result = self._query(query, EXIT_CI, min(60, self.checks_timeout))
+        # gh exits 8 for pending checks and 1 for failed checks or a command error.
+        if result.returncode == 1 and result.stderr.lower().startswith("no checks reported"):
+            return []
+        if result.returncode not in (0, 1, 8) or (result.returncode and not result.stdout.strip()):
+            self._must(result, EXIT_CI, "gh pr checks")
+        try:
+            rows = json.loads(result.stdout)
+        except (ValueError, RecursionError) as exc:
+            raise DeliveryError(EXIT_CI, "gh pr checks returned invalid JSON") from exc
+        if not isinstance(rows, list) or not all(
+            isinstance(row, dict)
+            and isinstance(row.get("name"), str)
+            and row["name"].strip()
+            and isinstance(row.get("state"), str)
+            and row["state"].strip()
+            and row.get("bucket") in ("pass", "fail", "pending", "cancel", "skipping")
+            for row in rows
+        ):
+            raise DeliveryError(EXIT_CI, "gh pr checks returned invalid check data")
+        if result.returncode == 1 and not any(row["bucket"] in ("fail", "cancel") for row in rows):
+            self._must(result, EXIT_CI, "gh pr checks")
+        if result.returncode == 8 and not any(row["bucket"] == "pending" for row in rows):
+            self._must(result, EXIT_CI, "gh pr checks")
+        return rows
 
     def wait_for_ci(self) -> None:
         number = str(self.pr_number)
+        self._check_head(number)
         deadline = time.monotonic() + 5 * 60
-        query = ["gh", "pr", "checks", number, "--json", "name,bucket,state"]
         while True:
             # An optional job can finish before GitHub registers the test matrix.
-            listed = self._run(query)
-            checks = json.loads(listed.stdout.strip() or "[]")
+            checks = self._ci_checks(number)
             missing = REQUIRED_CI - {c["name"] for c in checks}
             if not missing or any(c["bucket"] in ("fail", "cancel") for c in checks):
                 break
             if time.monotonic() > deadline:
                 raise DeliveryError(EXIT_CI, f"Missing CI checks: {', '.join(sorted(missing))}")
             self.sleep(15)
-        try:
-            watched = self._run(
-                ["gh", "pr", "checks", number, "--watch", "--fail-fast", "--interval", "30"],
-                timeout=self.checks_timeout,
-            )
-        except subprocess.TimeoutExpired as exc:
-            raise DeliveryError(EXIT_CI, "CI did not finish before the timeout") from exc
+        watched = self._query(
+            ["gh", "pr", "checks", number, "--watch", "--fail-fast", "--interval", "30"],
+            EXIT_CI,
+            self.checks_timeout,
+        )
         # gh can report success for a skipped job. Require positive evidence for each gate.
-        result = self._run(query)
-        final = json.loads(result.stdout.strip() or "[]")
+        final = self._ci_checks(number)
         missing = REQUIRED_CI - {c["name"] for c in final}
         problems = [f"{name} missing" for name in sorted(missing)]
         for check in final:
@@ -725,9 +803,10 @@ class Delivery:
                 name in REQUIRED_CI and (bucket != "pass" or check.get("state") != "SUCCESS")
             ):
                 problems.append(f"{name} {check.get('state') or bucket}")
-        if watched.returncode or result.returncode or problems:
-            detail = ", ".join(problems) or "gh pr checks failed"
+        if watched.returncode or problems:
+            detail = ", ".join(problems) or masked(watched.stderr.strip()) or "gh pr checks failed"
             raise DeliveryError(EXIT_CI, f"CI did not pass: {detail}")
+        self._check_head(number)
 
     def merge(self) -> None:
         number = str(self.pr_number)
@@ -743,6 +822,8 @@ class Delivery:
                     f"{self.subject} (#{number})",
                     "--body",
                     self.commit_body,
+                    "--match-head-commit",
+                    self.candidate,
                 ]
             ),
             EXIT_MERGE,
@@ -750,8 +831,23 @@ class Delivery:
         )
         self._must(self._git("switch", "main"), EXIT_MERGE, "git switch main")
         self._must(self._git("pull", "--ff-only", "origin", "main"), EXIT_MERGE, "git pull")
-        self._git("push", "origin", "--delete", self.branch)
-        self._git("branch", "-D", self.branch)
+        ref = f"refs/heads/{self.branch}"
+        if self._git(
+            "push", f"--force-with-lease={ref}:{self.candidate}", "origin", "--delete", ref
+        ).returncode:
+            say(f"Remote branch {self.branch} already absent, changed or could not be deleted.")
+        self._delete_local_branch(self.candidate)
+
+    def _delete_local_branch(self, expected: str) -> None:
+        """Leave a checked-out or concurrently updated branch untouched."""
+        ref = f"refs/heads/{self.branch}"
+        occupied = self._git("for-each-ref", "--format=%(worktreepath)", ref)
+        if (
+            occupied.returncode
+            or occupied.stdout.strip()
+            or self._git("update-ref", "--no-deref", "-d", ref, expected).returncode
+        ):
+            say(f"Kept the local branch {self.branch}: in use, changed or could not be deleted.")
 
     def catch_up(self) -> None:
         """Resume after a merge done elsewhere: bring main up to it, push nothing.
@@ -778,12 +874,14 @@ class Delivery:
                 EXIT_MERGE, f"main does not contain the merge {commit} after the fast-forward"
             )
         branch_ref = f"refs/heads/{self.branch}"
-        if self._git("rev-parse", "--verify", "--quiet", branch_ref).returncode == 0:
-            contained = self._git("merge-base", "--is-ancestor", branch_ref, "HEAD").returncode
-            base = self._git("merge-base", branch_ref, commit).stdout.strip()
-            mine = self._patch_id(base, branch_ref) if base else None
+        branch = self._git("rev-parse", "--verify", "--quiet", branch_ref)
+        if branch.returncode == 0:
+            tip = branch.stdout.strip()
+            contained = self._git("merge-base", "--is-ancestor", tip, "HEAD").returncode
+            base = self._git("merge-base", tip, commit).stdout.strip()
+            mine = self._patch_id(base, tip) if base else None
             if contained == 0 or (mine and mine == self._patch_id(f"{commit}^1", commit)):
-                self._git("branch", "-D", self.branch)
+                self._delete_local_branch(tip)
             else:
                 say(
                     f"Kept the local branch {self.branch}: its commits are not exactly the merged "
@@ -809,7 +907,7 @@ class Delivery:
             command.extend(["--from-checkout", self.install_commit])
         elif self.install_from_release:
             merged = self._must(
-                self._run(
+                self._query(
                     [
                         "gh",
                         "pr",
@@ -819,7 +917,8 @@ class Delivery:
                         "mergeCommit",
                         "--jq",
                         ".mergeCommit.oid",
-                    ]
+                    ],
+                    EXIT_INSTALL,
                 ),
                 EXIT_INSTALL,
                 "reading the pull request's merge commit",

@@ -187,6 +187,14 @@ def test_cliche_has_no_template_variables():
 # ── Prompt contract invariants ───────────────────────────────────────────────
 
 
+def test_cliche_final_check_preserves_required_formatting_without_restoring_decoration():
+    rules, check = _content().split("## 10. Final Self-Check", 1)
+    assert "Apply step 13 only to decoration." in rules
+    assert "Respect explicit formatting requirements" in rules
+    assert "functional and explicitly requested formatting" in check
+    assert "language, formatting, links" not in check
+
+
 def test_cliche_prompt_contract_invariants():
     """Maintainable invariants that lock the behavioral contract in place."""
     content = _content()

@@ -30,6 +30,17 @@ def test_cb_sync_is_public_safe_and_review_gated(cb_sync):
     assert content.endswith("USER CONTEXT, GOAL, OR NOTES BELOW. IGNORE IF BLANK.\n\n")
 
 
+def test_cb_sync_holds_both_sides_and_history_when_either_write_is_unavailable(cb_sync):
+    preview, apply = cb_sync["content"].split("## Apply approved writes and verify", 1)
+    fallback = preview.split("If either the agenda cell or the invite is unwritable", 1)[1]
+    assert "exclude both writes and their agenda history from approval" in fallback
+    recheck, write = apply.split("Save and read back superseded confirmed agenda entries", 1)
+    assert "If either side is unwritable, hold both edits and their agenda history" in recheck
+    assert "Independent approved Tracker changes can proceed" in recheck
+    assert "Only start the paired update when both sides are writable" in recheck
+    assert "If either write fails or its outcome is uncertain" in write
+
+
 def test_cb_sync_separates_upcoming_agenda_from_completed_meeting_evidence(cb_sync):
     content = cb_sync["content"]
     assert "A transcript is optional" in content

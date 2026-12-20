@@ -27,6 +27,17 @@ def test_all_bundled_and_system_commands_have_curated_groups():
         assert cue, entry.trigger
 
 
+def test_reality_min_covers_past_present_and_hypothetical_in_both_discovery_surfaces():
+    from espansr.core.discovery import render_quick_help
+
+    entries = build_command_catalog(TemplateManager(templates_dir=ROOT / "templates"), Config())
+    entry = next(item for item in entries if item.trigger == ":reality-min")
+    _, cue = command_cue(entry)
+    row = next(line for line in render_quick_help().splitlines() if ":reality-min" in line)
+    for surface in (cue, row):
+        assert all(phrase in surface for phrase in ("what happened", "is true", "would happen"))
+
+
 def test_context_and_litmus_belong_to_multiple_relevant_groups():
     def entry(capability):
         return CommandCatalogEntry(

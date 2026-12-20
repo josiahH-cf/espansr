@@ -439,7 +439,7 @@ _CUES = {
     ),
     "reality-min": (
         "Summarize reality",
-        "You need a very short, grounded account of what is true or was done.",
+        "You want a short account of what happened, what is true, or what would happen.",
     ),
     "visual-workflow": (
         "Diagram",
