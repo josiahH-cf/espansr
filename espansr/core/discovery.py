@@ -204,6 +204,7 @@ PROMPT_SECTIONS: Tuple[HelpSection, ...] = (
                 ":repo-reconcile",
                 "integrate relevant work, align main, and prune confirmed obsolete owned work",
             ),
+            (":alfred-code-sync", "sync Alfred, check readiness, and recommend next steps"),
             (
                 ":prune",
                 "audit what to update, simplify, or delete across code, process, and governance",

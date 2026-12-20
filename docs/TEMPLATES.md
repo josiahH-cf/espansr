@@ -33,7 +33,7 @@ quick help (`espansr.core.discovery`), so the surfaces cannot drift; run
 
 <!-- BEGIN generated note list: run `python scripts/sync_discovery.py --apply` after changing templates -->
 - Agent feature prompts: `:project-init-llm`, `:feature`, `:clarify-features`, `:cb-transcript-feature`
-- Project and maintenance prompts: `:goal`, `:clarity`, `:troubleshoot`, `:failure-replay`, `:fix-this`, `:bring-back-feature`, `:dense-plan`, `:one-shot`, `:agent-orchestrator`, `:continue`, `:unblock`, `:verify`, `:simplest-thing`, `:oa-stability-check`, `:dot-stability`, `:core-behaviors`, `:adversary-review`, `:litmus`, `:canary-runner`, `:feedback`, `:docs-qa`, `:work-merge`, `:repo-reconcile`, `:prune`, `:dedupe`, `:test-speed`, `:friction`, `:journey`, `:user-journey`
+- Project and maintenance prompts: `:goal`, `:clarity`, `:troubleshoot`, `:failure-replay`, `:fix-this`, `:bring-back-feature`, `:dense-plan`, `:one-shot`, `:agent-orchestrator`, `:continue`, `:unblock`, `:verify`, `:simplest-thing`, `:oa-stability-check`, `:dot-stability`, `:core-behaviors`, `:adversary-review`, `:litmus`, `:canary-runner`, `:feedback`, `:docs-qa`, `:work-merge`, `:repo-reconcile`, `:alfred-code-sync`, `:prune`, `:dedupe`, `:test-speed`, `:friction`, `:journey`, `:user-journey`
 - Personal program prompts: `:dot-morning`, `:dot-night`, `:finance-review`, `:project-personal-growth`, `:project-systems`, `:project-decision-helper`
 - Git helpers: `:git-yolo-sh`, `:git-rebase-sh`, `:git-branch-sh`, `:git-yolo-ps`, `:git-rebase-ps`, `:git-branch-ps`
 - Explanation, research, and analysis prompts: `:q&a`, `:explain`, `:show-me`, `:dictation-to-pdf`, `:annotate`, `:tldr`, `:riff`, `:visual`, `:sample`, `:reality-max`, `:reality-min`, `:gaps`, `:falsify`, `:meta`, `:right-tool`, `:stabilize`, `:context`, `:template-builder`, `:reverse-engineer`, `:sanitize`, `:research`, `:shopping`, `:article-dive`, `:audit`, `:html-help-doc`, `:playbook`, `:ui-ux-audit`, `:cb-agenda`, `:cb-sync`
@@ -629,6 +629,15 @@ changes require justified scope and policy support; required merge gates are
 never bypassed. Its numbered audit does not add a routine approval ceremony,
 but unresolved intent and consequential destructive or security actions retain
 their required confirmations.
+
+## Alfred Code Sync
+
+Expand `:alfred-code-sync` in an AI client with access to Alfred at the start of
+a session. The prompt asks the assistant to sync the checkout, publish checked
+work, run online readiness checks, and compare project records with the
+implementation. The brief separates GitHub and local results from the other
+founder's last verified state and recommends one or two next actions for the
+current founder.
 
 ## Dot Morning and Night
 

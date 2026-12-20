@@ -122,6 +122,7 @@ COMMAND_GROUPS = (
             "audit-packet",
             "sanitize",
             "repository-reconciliation",
+            "alfred_code_sync",
         ),
         ("fresh-model-verification", "feature-delivery-cycle"),
     ),
@@ -184,6 +185,7 @@ COMMAND_GROUPS = (
             "git_yolo_sh",
             "work_merge",
             "repository-reconciliation",
+            "alfred_code_sync",
             "project_init_llm",
             "tenable_scans",
             "pmi_auth",
@@ -231,6 +233,10 @@ _CUES = {
     "repository-reconciliation": (
         "Reconcile repository",
         "Integrate relevant work, align main and prune confirmed obsolete owned work.",
+    ),
+    "alfred_code_sync": (
+        "Sync Alfred",
+        "You want to check Alfred's code and tools before choosing your next task.",
     ),
     "dot-morning-review": (
         "Resume AI agents",
