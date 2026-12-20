@@ -162,6 +162,38 @@ def test_tldr_preserves_each_item_outcome_and_human_decision():
     )
 
 
+def test_canary_runs_the_real_entrypoint_and_requires_cleanup_for_pass():
+    template = Template.from_dict(load("canary_runner"))
+    assert template.trigger == ":canary-runner"
+    assert validate_template(template) == []
+    prompt = template.render({})
+    assert "Run the canary rather than merely proposing one" in prompt
+    assert "invoke the real supported entrypoint" in prompt
+    assert (
+        "Do not repair application code, change its expected behavior, or weaken checks" in prompt
+    )
+    assert "Delete only resources whose ownership by this canary is established" in prompt
+    assert "A cleanup-only request must not generate new test data or rerun the canary" in prompt
+    _, _, report = prompt.partition("Start with CANARY RUN and one status")
+    statuses = dict(re.findall(r"^- ([A-Z]+): (.+)$", report, re.MULTILINE))
+    assert "required canary cleanup was confirmed complete" in statuses["PASS"]
+    assert "observed failure or incorrect result" in statuses["FAIL"]
+    assert "required cleanup could not be fully verified" in statuses["PARTIAL"]
+    assert "No meaningful canary execution" in statuses["BLOCKED"]
+
+
+def test_test_speed_protects_uncommitted_changes_when_undoing_a_slowdown():
+    assert_instructions(
+        "test_speed",
+        "Check for existing edits",
+        "concurrent edits before undoing a change",
+        "Never restore, stash, or reset a file containing someone else's uncommitted work",
+        "If a result is worse or unstable, narrow or undo only your own change",
+        "If you cannot isolate it safely, preserve the work",
+        "compare pass, fail, skip, and expected-failure counts",
+    )
+
+
 def test_reconciliation_integrates_and_prunes_without_bypassing_ownership_or_ci():
     assert_instructions(
         "repo_reconcile",
@@ -171,6 +203,7 @@ def test_reconciliation_integrates_and_prunes_without_bypassing_ownership_or_ci(
         "continue clear authorized work",
         "Merge relevant code through the repository's established branch and pull-request process",
         "ask when competing intentions cannot be established",
+        "Limit code edits to resolving conflicts and fixing breakage caused by integration",
         "policy permit a justified change",
         "never use an administrative merge bypass",
         "not permission to force-push main",
@@ -209,7 +242,10 @@ def test_dot_reviews_include_the_task_caps_and_preserve_earlier_text(stem):
         "5 lines of 100 characters, and keep goal and project outcomes to one sentence; before "
         "replacing a title or description, keep the earlier text in a Todoist comment."
     )
-    assert load(stem)["content"].count(expected) == 1
+    content = load(stem)["content"]
+    assert content.count(expected) == 1
+    assert "These limits apply only to text this review writes." in content
+    assert "Leave existing text intact unless the user directs a change." in content
 
 
 def test_dot_reviews_keep_checkpoints_under_their_change_classes():
@@ -226,7 +262,7 @@ def test_dot_reviews_keep_checkpoints_under_their_change_classes():
         "For a recommended change, send `proposed: true`",
         "Send a directly settled change through its existing owner.",
         "Entrypoint creation uses its existing setup owner.",
-        "Return a one-line suggestion for a task labeled `na-ai`.",
+        "Never write a task labeled `na-ai`; suggest its change in one line instead.",
         "Leave the Daily Note to the Day review owner's Next Right Action and project link lines.",
     )
     assert (

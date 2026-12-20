@@ -4,7 +4,6 @@ Covers: get_platform(), is_wsl2(), is_windows(), get_windows_username(),
         get_windows_profile_dir(), PlatformConfig, get_platform_config()
 """
 
-import os
 import subprocess
 from pathlib import Path
 from unittest.mock import MagicMock, mock_open, patch
@@ -244,54 +243,36 @@ def test_get_windows_profile_dir_is_unavailable_when_wslpath_fails():
 # ─── get_wsl_distro_name() tests ─────────────────────────────────────────────
 
 
-def test_get_wsl_distro_name_from_env():
+def test_get_wsl_distro_name_from_env(monkeypatch):
     """get_wsl_distro_name() returns distro name from WSL_DISTRO_NAME env var."""
-    with patch.dict("os.environ", {"WSL_DISTRO_NAME": "Ubuntu"}):
-        assert get_wsl_distro_name() == "Ubuntu"
+    monkeypatch.setenv("WSL_DISTRO_NAME", "Ubuntu")
+    assert get_wsl_distro_name() == "Ubuntu"
 
 
-def test_get_wsl_distro_name_fallback_wsl_exe():
+def test_get_wsl_distro_name_fallback_wsl_exe(monkeypatch):
     """get_wsl_distro_name() falls back to wsl.exe -l -q when env var is missing."""
     mock_result = MagicMock()
     mock_result.stdout = "Ubuntu\r\n"
 
-    with (
-        patch.dict("os.environ", {}, clear=False),
-        patch(
-            "os.environ.get",
-            side_effect=lambda k, d=None: None if k == "WSL_DISTRO_NAME" else d,
-        ),
-        patch("subprocess.run", return_value=mock_result),
-    ):
+    monkeypatch.delenv("WSL_DISTRO_NAME", raising=False)
+    with patch("subprocess.run", return_value=mock_result):
         assert get_wsl_distro_name() == "Ubuntu"
 
 
-def test_get_wsl_distro_name_returns_none_on_failure():
+def test_get_wsl_distro_name_returns_none_on_failure(monkeypatch):
     """get_wsl_distro_name() returns None when both env var and wsl.exe fail."""
-    with (
-        patch.dict("os.environ", {}, clear=False),
-        patch(
-            "os.environ.get",
-            side_effect=lambda k, d=None: None if k == "WSL_DISTRO_NAME" else d,
-        ),
-        patch("subprocess.run", side_effect=FileNotFoundError("wsl.exe not found")),
-    ):
+    monkeypatch.delenv("WSL_DISTRO_NAME", raising=False)
+    with patch("subprocess.run", side_effect=FileNotFoundError("wsl.exe not found")):
         assert get_wsl_distro_name() is None
 
 
-def test_get_wsl_distro_name_returns_none_on_empty_output():
+def test_get_wsl_distro_name_returns_none_on_empty_output(monkeypatch):
     """get_wsl_distro_name() returns None when wsl.exe returns empty output."""
     mock_result = MagicMock()
     mock_result.stdout = "  \r\n"
 
-    with (
-        patch.dict("os.environ", {}, clear=False),
-        patch(
-            "os.environ.get",
-            side_effect=lambda k, d=None: None if k == "WSL_DISTRO_NAME" else d,
-        ),
-        patch("subprocess.run", return_value=mock_result),
-    ):
+    monkeypatch.delenv("WSL_DISTRO_NAME", raising=False)
+    with patch("subprocess.run", return_value=mock_result):
         assert get_wsl_distro_name() is None
 
 
@@ -310,13 +291,10 @@ def test_platform_config_is_dataclass():
     assert pc.espanso_candidate_dirs == [Path("/tmp/espanso")]
 
 
-def test_get_platform_config_linux():
+def test_get_platform_config_linux(monkeypatch):
     """get_platform_config() returns correct paths for Linux."""
-    with (
-        patch("espansr.core.platform.get_platform", return_value="linux"),
-        patch.dict(os.environ, {}, clear=False),
-        patch.object(os.environ, "get", side_effect=lambda k, d=None: d),
-    ):
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    with patch("espansr.core.platform.get_platform", return_value="linux"):
         pc = get_platform_config()
     assert pc.platform == "linux"
     assert pc.espansr_config_dir == Path.home() / ".config" / "espansr"
@@ -324,12 +302,10 @@ def test_get_platform_config_linux():
     assert Path.home() / ".espanso" in pc.espanso_candidate_dirs
 
 
-def test_get_platform_config_linux_xdg():
+def test_get_platform_config_linux_xdg(monkeypatch):
     """get_platform_config() respects XDG_CONFIG_HOME on Linux."""
-    with (
-        patch("espansr.core.platform.get_platform", return_value="linux"),
-        patch.dict(os.environ, {"XDG_CONFIG_HOME": "/custom/config"}, clear=False),
-    ):
+    monkeypatch.setenv("XDG_CONFIG_HOME", "/custom/config")
+    with patch("espansr.core.platform.get_platform", return_value="linux"):
         pc = get_platform_config()
     assert pc.platform == "linux"
     assert pc.espansr_config_dir == Path("/custom/config/espansr")
@@ -345,12 +321,10 @@ def test_get_platform_config_macos():
     assert Path.home() / ".config" / "espanso" in pc.espanso_candidate_dirs
 
 
-def test_get_platform_config_windows():
+def test_get_platform_config_windows(monkeypatch):
     """get_platform_config() returns correct paths for Windows."""
-    with (
-        patch("espansr.core.platform.get_platform", return_value="windows"),
-        patch.dict(os.environ, {"APPDATA": "/tmp/fake_appdata"}, clear=False),
-    ):
+    monkeypatch.setenv("APPDATA", "/tmp/fake_appdata")
+    with patch("espansr.core.platform.get_platform", return_value="windows"):
         pc = get_platform_config()
     assert pc.platform == "windows"
     assert Path("/tmp/fake_appdata/espanso") in pc.espanso_candidate_dirs
@@ -358,13 +332,10 @@ def test_get_platform_config_windows():
     assert Path.home() / ".espanso" in pc.espanso_candidate_dirs
 
 
-def test_get_platform_config_windows_no_appdata():
+def test_get_platform_config_windows_no_appdata(monkeypatch):
     """get_platform_config() falls back when APPDATA is missing on Windows."""
-    with (
-        patch("espansr.core.platform.get_platform", return_value="windows"),
-        patch.dict(os.environ, {}, clear=False),
-        patch.object(os.environ, "get", side_effect=lambda k, d=None: d),
-    ):
+    monkeypatch.delenv("APPDATA", raising=False)
+    with patch("espansr.core.platform.get_platform", return_value="windows"):
         pc = get_platform_config()
     assert pc.platform == "windows"
     assert pc.espansr_config_dir == Path.home() / "espansr"
@@ -372,16 +343,15 @@ def test_get_platform_config_windows_no_appdata():
     assert Path.home() / ".espanso" in pc.espanso_candidate_dirs
 
 
-def test_get_platform_config_wsl2_with_windows_profile():
+def test_get_platform_config_wsl2_with_windows_profile(monkeypatch):
     """get_platform_config() includes /mnt/c/ paths on WSL2 when the profile is known."""
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
     with (
         patch("espansr.core.platform.get_platform", return_value="wsl2"),
         patch(
             "espansr.core.platform.get_windows_profile_dir",
             return_value=Path("/mnt/c/Users/testuser"),
         ),
-        patch.dict(os.environ, {}, clear=False),
-        patch.object(os.environ, "get", side_effect=lambda k, d=None: d),
     ):
         pc = get_platform_config()
     assert pc.platform == "wsl2"
@@ -394,13 +364,12 @@ def test_get_platform_config_wsl2_with_windows_profile():
     assert Path.home() / ".espanso" in pc.espanso_candidate_dirs
 
 
-def test_get_platform_config_wsl2_without_windows_profile():
+def test_get_platform_config_wsl2_without_windows_profile(monkeypatch):
     """get_platform_config() omits /mnt/c/ paths on WSL2 when the profile is unavailable."""
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
     with (
         patch("espansr.core.platform.get_platform", return_value="wsl2"),
         patch("espansr.core.platform.get_windows_profile_dir", return_value=None),
-        patch.dict(os.environ, {}, clear=False),
-        patch.object(os.environ, "get", side_effect=lambda k, d=None: d),
     ):
         pc = get_platform_config()
     assert pc.platform == "wsl2"
@@ -411,16 +380,15 @@ def test_get_platform_config_wsl2_without_windows_profile():
     assert Path.home() / ".espanso" in pc.espanso_candidate_dirs
 
 
-def test_get_platform_config_wsl2_only_uses_current_windows_user():
+def test_get_platform_config_wsl2_only_uses_current_windows_user(monkeypatch):
     """Other Windows profiles are never candidates: candidates are also cleanup targets."""
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
     with (
         patch("espansr.core.platform.get_platform", return_value="wsl2"),
         patch(
             "espansr.core.platform.get_windows_profile_dir",
             return_value=Path("/mnt/c/Users/Alice"),
         ),
-        patch.dict(os.environ, {}, clear=False),
-        patch.object(os.environ, "get", side_effect=lambda k, d=None: d),
     ):
         pc = get_platform_config()
     mnt = [p for p in pc.espanso_candidate_dirs if p.as_posix().startswith("/mnt/c")]

@@ -49,7 +49,7 @@ Routine work in this repository only needs clear scope, focused edits, normal te
 Running `:template-builder`, or any request to add or change a prompt note, follows one repeatable loop in this repository, whichever model or client runs it:
 
 1. **Ask.** When no change is named yet, ask what to change and wait.
-2. **Clarify.** Inspect the current notes, the git state, and any existing command or note that already covers the idea. Then ask one consolidated batch of questions with a recommended answer for each. Answers may be dictated, partial, or out of order.
+2. **Clarify.** Inspect the current notes, the git state, and any existing command or note that already covers the idea. If material choices remain, ask one consolidated batch of questions with a recommended answer for each. Look up missing facts first. When the request already settles the choices and delivery stage, proceed without asking for confirmation. Answers may be dictated, partial, or out of order.
 3. **Go.** "Go", "do it", or "approve" authorizes everything below without further questions or approval rounds. "Draft only" or "plan only" stops at that stage.
 4. **Implement.** Write the template JSON, register it in `espansr/core/discovery.py`, run `python scripts/sync_discovery.py`, add a command group and cue when one fits, and add a docs paragraph, an Unreleased `CHANGELOG.md` entry, and a contract test.
 5. **Deliver with one command**, never step by step:
@@ -58,7 +58,7 @@ Running `:template-builder`, or any request to add or change a prompt note, foll
    python scripts/deliver.py --branch agent/<type>-<short-name> --message-file <message.txt> --path <file> [--path <file> ...]
    ```
 
-   List every file you changed. The script commits only those paths, runs `pytest`, `ruff`, `black`, and the discovery check in a clean worktree with the repository's `.venv`, pushes, opens a pull request, waits for CI, squash-merges as `<subject> (#N)`, reinstalls with `espansr refresh`, and verifies with `espansr doctor` and installed-copy parity. End the commit message with your client's attribution lines.
+   List every file you changed. The script commits only those paths, runs `ruff`, `black`, the discovery check, and `pytest` in a clean worktree with the repository's `.venv`, pushes, opens a pull request, waits for CI, squash-merges as `<subject> (#N)`, reinstalls with `espansr refresh`, and verifies with `espansr doctor` and installed-copy parity. End the commit message with your client's attribution lines.
 6. **Recover.** When it stops, it prints the stage and exit code (2 preflight, 3 local checks, 4 push or pull request, 5 CI, 6 merge, 7 reinstall, 8 verification). Fix the cause and rerun the same command; it resumes on the branch. When the pull request was already merged somewhere else (another machine pushed and merged it, or an earlier run merged and then stopped), the same command resumes after the merge: it fetches, fast-forwards `main`, reinstalls and verifies, and pushes nothing. After two failed attempts at the same stage, report the blocker with the output.
 7. **Report and continue.** Say briefly what changed, then give the pull request, the merge commit, the exact commands, the delivery summary's evidence, and anything unverified. Then ask for the next change.
 
@@ -66,7 +66,7 @@ House rules for this loop:
 
 - Present plans and review findings as numbered items; the user approves by number, for example "approve: 1, 4".
 - This repository is public. Personal notes keep their structure and standing rules but never actual values such as amounts, account digits, dates, or private names.
-- Other sessions may edit this checkout. Never revert, stash, or commit changes you did not make; the path list keeps them out of your delivery, and when the branch must catch up with `origin/main` while such changes are uncommitted, preflight stops before committing instead of stashing them.
+- Other sessions may edit this checkout. Never revert, stash, or commit changes you did not make; the path list keeps them out of your delivery, and when the branch must catch up with `origin/main` while such changes are uncommitted, preflight stops before committing instead of stashing them. When local edits overlap your work or prevent a clean update, start from an isolated checkout of current `origin/main` with its own `.venv` and dev dependencies. Keep that checkout available if you use `--install-from-release` to reinstall the exact merge.
 - Use prompts the user supplies verbatim, and flag stale passages instead of editing them.
 - A live starter listed in `preserved-starters.json` is the user's own. Releases skip it and report the bundled update they skipped, and `deliver.py` reports it instead of failing verification. Never overwrite it, by script or by hand, to make a check pass. Apply the reported update only when the user says so, with `espansr starters --adopt <file>`.
 - Before building a new note, check whether an existing command or note already covers the idea.

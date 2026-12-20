@@ -4,7 +4,6 @@ Covers: ok/warn/fail/info helpers, TTY suppression, NO_COLOR suppression,
 and Windows graceful degradation.
 """
 
-import os
 from unittest.mock import patch
 
 import pytest
@@ -17,36 +16,27 @@ from espansr.core.cli_color import fail, info, ok, use_color, warn
 class TestUseColor:
     """Test the use_color() detection function."""
 
-    def test_returns_false_when_not_tty(self):
+    def test_returns_false_when_not_tty(self, monkeypatch):
         """Colors suppressed when stdout is not a TTY."""
+        monkeypatch.delenv("NO_COLOR", raising=False)
         with patch("sys.stdout") as mock_stdout:
             mock_stdout.isatty.return_value = False
-            with patch.dict(os.environ, {}, clear=True):
-                assert use_color() is False
+            assert use_color() is False
 
-    def test_returns_false_when_no_color_set(self):
-        """Colors suppressed when NO_COLOR env var is set (any value)."""
+    @pytest.mark.parametrize("value", ["1", ""])
+    def test_returns_false_when_no_color_set(self, monkeypatch, value):
+        """NO_COLOR suppresses color even when its value is empty."""
+        monkeypatch.setenv("NO_COLOR", value)
         with patch("sys.stdout") as mock_stdout:
             mock_stdout.isatty.return_value = True
-            with patch.dict(os.environ, {"NO_COLOR": "1"}):
-                assert use_color() is False
+            assert use_color() is False
 
-    def test_returns_false_when_no_color_empty_string(self):
-        """NO_COLOR with empty value still suppresses color per spec."""
-        with patch("sys.stdout") as mock_stdout:
-            mock_stdout.isatty.return_value = True
-            with patch.dict(os.environ, {"NO_COLOR": ""}):
-                assert use_color() is False
-
-    def test_returns_true_when_tty_and_no_suppression(self):
+    def test_returns_true_when_tty_and_no_suppression(self, monkeypatch):
         """Colors enabled when stdout is a TTY and NO_COLOR is not set."""
+        monkeypatch.delenv("NO_COLOR", raising=False)
         with patch("sys.stdout") as mock_stdout:
             mock_stdout.isatty.return_value = True
-            # Ensure NO_COLOR is not in environment
-            env = os.environ.copy()
-            env.pop("NO_COLOR", None)
-            with patch.dict(os.environ, env, clear=True):
-                assert use_color() is True
+            assert use_color() is True
 
 
 # ─── Helpers with color enabled ─────────────────────────────────────────────

@@ -267,12 +267,12 @@ PROMPT_SECTIONS: Tuple[HelpSection, ...] = (
         (
             (":git-yolo-sh", "Bash yolo commit, update main when needed, and push safely"),
             (":git-rebase-sh", "Bash safe main update or branch rebase with stash restore"),
-            (":git-branch-sh", "Bash update main when safe, then create and switch to a branch"),
+            (":git-branch-sh", "Bash branch from updated main or the current branch"),
             (":git-yolo-ps", "PowerShell yolo commit, update main when needed, and push safely"),
             (":git-rebase-ps", "PowerShell safe main update or branch rebase with stash restore"),
             (
                 ":git-branch-ps",
-                "PowerShell update main when safe, then create and switch to a branch",
+                "PowerShell branch from updated main or the current branch",
             ),
         ),
     ),
@@ -330,7 +330,7 @@ PROMPT_SECTIONS: Tuple[HelpSection, ...] = (
             (":audit", "assess evidence and clarify findings in the console; export on request"),
             (
                 ":html-help-doc",
-                "build an interactive HTML runbook with result tracking and model-ready copy-back",
+                "build a navigable HTML reference or an interactive runbook with copy-back",
             ),
             (
                 ":playbook",
@@ -341,7 +341,7 @@ PROMPT_SECTIONS: Tuple[HelpSection, ...] = (
                 "audit, apply, and verify front-end improvements; report in the console",
             ),
             (":cb-agenda", "turn project context into an email-ready meeting agenda"),
-            (":cb-sync", "review meeting evidence, goals, and the next agenda"),
+            (":cb-sync", "prepare the sync agenda and invite or reconcile a completed meeting"),
         ),
     ),
     HelpSection(

@@ -50,5 +50,13 @@
         "message": "no tables in Reality Min"
       }
     ]
-  }
+  },
+  "use_when": "You want a brief factual account of what was done, is true, or would happen.",
+  "avoid_when": "You want the full account with headings, examples, or diagrams.",
+  "intent_tags": [
+    "what was actually done",
+    "what is true right now",
+    "shortest honest account",
+    "brief factual status"
+  ]
 }

@@ -19,5 +19,12 @@
   ],
   "produces": [
     "evidence-report"
+  ],
+  "use_when": "You want to understand what a specification would create and which parts you can verify today.",
+  "avoid_when": "You want critique, recommendations, or the short version.",
+  "intent_tags": [
+    "what would this spec build in reality",
+    "what would exist if this were built",
+    "detailed account of what exists or would happen"
   ]
 }

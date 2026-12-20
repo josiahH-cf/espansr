@@ -111,20 +111,15 @@ class TestManifestFilename:
 class TestResolveOrchestratrAppsDir:
     """resolve_orchestratr_apps_dir() returns the correct path per platform."""
 
-    def test_linux_apps_dir(self, tmp_path):
+    def test_linux_apps_dir(self, tmp_path, monkeypatch):
         """On Linux: ~/.config/orchestratr/apps.d/"""
         from espansr.integrations.orchestratr import resolve_orchestratr_apps_dir
 
         orchestratr_dir = tmp_path / ".config" / "orchestratr"
         orchestratr_dir.mkdir(parents=True)
 
-        with (
-            patch(
-                "espansr.integrations.orchestratr.get_platform",
-                return_value="linux",
-            ),
-            patch.dict("os.environ", {"XDG_CONFIG_HOME": str(tmp_path / ".config")}),
-        ):
+        monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / ".config"))
+        with patch("espansr.integrations.orchestratr.get_platform", return_value="linux"):
             result = resolve_orchestratr_apps_dir()
 
         assert result == orchestratr_dir / "apps.d"
@@ -219,17 +214,12 @@ class TestResolveOrchestratrAppsDir:
         manifest = yaml.safe_load((apps_dir / "espansr.yml").read_text())
         assert manifest["environment"] == "native"
 
-    def test_orchestratr_not_installed_returns_none(self, tmp_path):
+    def test_orchestratr_not_installed_returns_none(self, tmp_path, monkeypatch):
         """Returns None when orchestratr base directory doesn't exist."""
         from espansr.integrations.orchestratr import resolve_orchestratr_apps_dir
 
-        with (
-            patch(
-                "espansr.integrations.orchestratr.get_platform",
-                return_value="linux",
-            ),
-            patch.dict("os.environ", {"XDG_CONFIG_HOME": str(tmp_path / ".config")}),
-        ):
+        monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / ".config"))
+        with patch("espansr.integrations.orchestratr.get_platform", return_value="linux"):
             # Don't create the orchestratr directory
             result = resolve_orchestratr_apps_dir()
 

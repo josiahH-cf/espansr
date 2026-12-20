@@ -44,6 +44,7 @@ BRANCH_PATTERN = re.compile(r"^(agent|user)/(feat|bug|refactor|chore|docs)-[a-z0
 LOCAL_ONLY_MARK = re.compile(r'"local_only"\s*:\s*true\b')
 URL_CREDENTIALS = re.compile(r"(?<=://)[^/@\s]+@")
 INDEPENDENT_LINE = "Espanso process: running independently"
+REQUIRED_CI = {"ci (3.11)", "ci (3.12)", "ci (3.13)", "ci-windows", "ci-macos"}
 # Run with the project's Python: where templates are installed, and what each
 # espansr trigger expands to in Espanso's generated match file.
 INSTALLED_STATE_SCRIPT = (
@@ -169,6 +170,16 @@ def private_identities(templates: Path) -> dict[str, set[str]]:
 def masked(text: str) -> str:
     """*text* with any credentials in a URL (``https://user:token@host``) hidden."""
     return URL_CREDENTIALS.sub("***@", text)
+
+
+def check_failure_output(output: str) -> str:
+    """Keep the first pytest exception visible even after hundreds of follow-on errors."""
+    lines = output.splitlines()
+    if len(lines) > 40:
+        error = next((i for i, line in enumerate(lines) if line.startswith("E   ")), 0)
+        start = min(max(error - 8, 0), len(lines) - 40)
+        lines = lines[start : start + 20] + ["..."] + lines[-20:]
+    return masked("\n".join(lines))
 
 
 def say(text: str = "", *, flush: bool = False) -> None:
@@ -611,16 +622,19 @@ class Delivery:
         )
         env = {**os.environ, "PYTHONPATH": str(worktree)}
         try:
+            # Catch cheap formatting and discovery failures before the full suite.
             for argv in (
-                [self.python, "-m", "pytest", "-q"],
                 [self.python, "-m", "ruff", "check", "."],
                 [self.python, "-m", "black", "--check", "."],
                 [self.python, "scripts/sync_discovery.py", "--check"],
+                [self.python, "-m", "pytest", "-q", "--tb=short"],
             ):
-                result = self._run(argv, cwd=worktree, env=env)
+                result = self._run(argv, cwd=worktree, env=env, errors="replace")
                 if result.returncode != 0:
-                    tail = "\n".join((result.stdout + result.stderr).splitlines()[-30:])
-                    raise DeliveryError(EXIT_CHECKS, f"{' '.join(argv[1:])} failed:\n{tail}")
+                    detail = check_failure_output(result.stdout + "\n" + result.stderr)
+                    raise DeliveryError(EXIT_CHECKS, f"{' '.join(argv[1:])} failed:\n{detail}")
+                if "pytest" in argv and result.stdout.strip():
+                    say(masked(result.stdout.strip().splitlines()[-1]), flush=True)
         finally:
             self._git("worktree", "remove", "--force", str(worktree))
 
@@ -682,13 +696,16 @@ class Delivery:
     def wait_for_ci(self) -> None:
         number = str(self.pr_number)
         deadline = time.monotonic() + 5 * 60
+        query = ["gh", "pr", "checks", number, "--json", "name,bucket,state"]
         while True:
-            listed = self._run(["gh", "pr", "checks", number, "--json", "name,bucket"])
-            checks = json.loads(listed.stdout or "[]") if listed.stdout.strip() else []
-            if checks:
+            # An optional job can finish before GitHub registers the test matrix.
+            listed = self._run(query)
+            checks = json.loads(listed.stdout.strip() or "[]")
+            missing = REQUIRED_CI - {c["name"] for c in checks}
+            if not missing or any(c["bucket"] in ("fail", "cancel") for c in checks):
                 break
             if time.monotonic() > deadline:
-                raise DeliveryError(EXIT_CI, "no CI checks were reported for the pull request")
+                raise DeliveryError(EXIT_CI, f"Missing CI checks: {', '.join(sorted(missing))}")
             self.sleep(15)
         try:
             watched = self._run(
@@ -697,15 +714,20 @@ class Delivery:
             )
         except subprocess.TimeoutExpired as exc:
             raise DeliveryError(EXIT_CI, "CI did not finish before the timeout") from exc
-        final = json.loads(
-            self._run(["gh", "pr", "checks", number, "--json", "name,bucket"]).stdout or "[]"
-        )
-        failed = [c["name"] for c in final if c.get("bucket") in ("fail", "cancel")]
-        pending = [c["name"] for c in final if c.get("bucket") == "pending"]
-        if watched.returncode != 0 or failed or pending:
-            raise DeliveryError(
-                EXIT_CI, f"CI did not pass: failed={failed or 'none'} pending={pending or 'none'}"
-            )
+        # gh can report success for a skipped job. Require positive evidence for each gate.
+        result = self._run(query)
+        final = json.loads(result.stdout.strip() or "[]")
+        missing = REQUIRED_CI - {c["name"] for c in final}
+        problems = [f"{name} missing" for name in sorted(missing)]
+        for check in final:
+            name, bucket = check["name"], check["bucket"]
+            if bucket in ("fail", "cancel", "pending") or (
+                name in REQUIRED_CI and (bucket != "pass" or check.get("state") != "SUCCESS")
+            ):
+                problems.append(f"{name} {check.get('state') or bucket}")
+        if watched.returncode or result.returncode or problems:
+            detail = ", ".join(problems) or "gh pr checks failed"
+            raise DeliveryError(EXIT_CI, f"CI did not pass: {detail}")
 
     def merge(self) -> None:
         number = str(self.pr_number)

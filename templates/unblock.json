@@ -13,7 +13,8 @@
     "clarify and unblock unfinished tasks",
     "resolve end-of-run blockers",
     "finish authorized work after clarification",
-    "bulk clarification of omissions and approvals"
+    "bulk clarification of omissions and approvals",
+    "I'm stuck and need help finishing"
   ],
   "accepts": [
     "context-packet",

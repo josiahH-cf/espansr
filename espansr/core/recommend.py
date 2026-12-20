@@ -76,7 +76,9 @@ class Recommendation:
 
 
 def _tokenize(text: str, *, keep_stopwords: bool = False) -> List[str]:
-    tokens = re.split(r"[^a-z0-9]+", (text or "").lower())
+    # A detached contraction suffix would act as a one-letter prefix search.
+    words = re.sub(r"(?<=[a-z])['’](?:m|s|d|ve|re|ll)\b", "", (text or "").lower())
+    tokens = re.split(r"[^a-z0-9]+", words)
     return [t for t in tokens if t and (keep_stopwords or t not in _STOPWORDS)]
 
 
@@ -184,12 +186,14 @@ def recommend(
     recents: Sequence[str] = (),
     workflow_catalog: Optional[object] = None,  # Reserved; membership rides on entries
 ) -> List[Recommendation]:
-    """Rank *entries* against *query*. Returns only entries with a positive
-    score, best first; ties break on the trigger for stable output. The input
-    catalog is never mutated or filtered — full-catalog access is the caller's
-    view to keep."""
+    """Put an explicit trigger first and rank other matches by positive score.
+
+    Break ties by trigger and leave the input catalog intact.
+    """
     entry_list = list(entries)
-    query_tokens = _tokenize(query.text)
+    text = (query.text or "").strip().casefold()
+    exact_trigger = text if text.startswith(":") else None
+    query_tokens = _tokenize(text)
     # Keep natural-language stopword filtering, but let "a" and "i" start a search.
     if not query_tokens:
         query_tokens = _tokenize(query.text, keep_stopwords=True)
@@ -211,7 +215,9 @@ def recommend(
         score += proximity_score
         reasons.extend(proximity_reasons)
 
-        if score <= 0:
+        if entry.trigger.casefold() == exact_trigger:
+            reasons.append("exact trigger")
+        elif score <= 0:
             continue
 
         if entry.trigger in favorites:
@@ -223,5 +229,7 @@ def recommend(
 
         results.append(Recommendation(entry=entry, score=score, reasons=tuple(reasons)))
 
-    results.sort(key=lambda r: (-r.score, r.entry.trigger))
+    results.sort(
+        key=lambda r: (r.entry.trigger.casefold() != exact_trigger, -r.score, r.entry.trigger)
+    )
     return results
