@@ -58,6 +58,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `:alfred-code-sync` synchronizes Alfred, checks workstation and tool
+  readiness, and recommends next actions based on verified progress.
+
 - `:dictation-to-pdf` turns rough notes and references into a downloadable PDF
   and checks every rendered page, its links, and required assets.
 
