@@ -8,6 +8,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Reviews distinguish minor issues, unverified requirements and blocking
+  failures. HTML guides present findings as references and track only real
+  procedures. Clarification, writing and planning prompts preserve supplied
+  answers, substantive corrections and existing project rules.
+- Command search prioritizes exact triggers, recognizes more everyday phrases
+  and groups handoff and setup commands by the jobs they support.
+- Meeting and daily reviews protect read-only tasks and reserve approvals
+  for changes that can actually be made. Personal prompts clarify review
+  windows, project ownership and the depth needed for routine decisions.
+- Delivery checks formatting and discovery before running the full suite,
+  shows the first failure and test totals, and verifies all five required CI
+  jobs succeeded. Windows tests preserve inherited empty Git settings.
+
 - **Sync** now pulls official starter updates into local Espanso. GUI Sync,
   `:sync`, and `espansr sync` preserve edits and report skipped shared items.
   Use the verified refresh flow to migrate older installations. The explicit

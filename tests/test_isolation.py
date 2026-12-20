@@ -72,6 +72,36 @@ def test_pytest_preserves_explicit_basetemp(tmp_path):
     assert bases == [suite / "chosen-temp"]
 
 
+def test_environment_overrides_preserve_empty_git_settings_in_later_subprocesses():
+    """Windows loses inherited empty values when patch.dict restores os.environ.
+
+    Start a fresh interpreter with an empty Git setting. Run the color tests
+    before a real Git command so the latter inherits the restored environment.
+    """
+    env = os.environ.copy()
+    env.pop("PYTEST_ADDOPTS", None)
+    index = int(env.get("GIT_CONFIG_COUNT", "0"))
+    env["GIT_CONFIG_COUNT"] = str(index + 1)
+    env[f"GIT_CONFIG_KEY_{index}"] = "espansr.isolation"
+    env[f"GIT_CONFIG_VALUE_{index}"] = ""
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "-q",
+            "tests/test_cli_color.py",
+            "tests/test_cli_paths.py::test_cmd_remote_set_status_remove_roundtrip",
+        ],
+        cwd=ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
 def test_config_dir_resolves_under_tmp_path(tmp_path):
     """The platform config dir, config dir, and template store live in tmp_path."""
     from espansr.core.config import get_config_dir, get_templates_dir

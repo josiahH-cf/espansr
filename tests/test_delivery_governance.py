@@ -25,6 +25,7 @@ def test_agents_defines_the_template_delivery_loop():
         "## Template Delivery Loop",
         "When no change is named yet, ask what to change and wait.",
         "ask one consolidated batch of questions with a recommended answer for each",
+        "proceed without asking for confirmation",
         '"Go", "do it", or "approve" authorizes everything below without further questions',
         "python scripts/deliver.py --branch agent/<type>-<short-name>",
         "List every file you changed.",
@@ -40,6 +41,7 @@ def test_agents_defines_the_template_delivery_loop():
 
 def test_claude_authorizes_unattended_delivery_through_the_script():
     for phrase in (
+        "@AGENTS.md",
         "## Unattended Delivery",
         'After "go", run `python scripts/deliver.py ...` without asking',
         "Run it with `run_in_background`",

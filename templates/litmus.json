@@ -31,7 +31,7 @@
   "produces": [
     "human-litmus"
   ],
-  "use_when": "You want a paste-ready brief and unanswered outcome checks for a fresh model to verify a selected implementation or deliverable through real observations and canaries.",
+  "use_when": "You want a paste-ready brief and unanswered outcome checks for a fresh model to verify a selected implementation or deliverable through real observations and canaries. The receiving model repairs failures in scope by default. Add `verify only` for assessment without repairs.",
   "avoid_when": "You want this invocation to execute verification or implementation instead of authoring the prompt for another model.",
   "next_triggers": [],
   "replaces": [],

@@ -21,7 +21,11 @@ _spec.loader.exec_module(deliver)
 
 TEMPLATE = "templates/one_shot.json"
 MESSAGE = "feat: add a thing\n\nWhy it matters.\n\nCo-Authored-By: Someone <x@example.com>\n"
-PASSING = json.dumps([{"name": "ci (3.12)", "bucket": "pass"}])
+CI_JOBS = ("ci (3.11)", "ci (3.12)", "ci (3.13)", "ci-windows", "ci-macos")
+PASSING = json.dumps(
+    [{"name": name, "bucket": "pass", "state": "SUCCESS"} for name in CI_JOBS]
+    + [{"name": "automerge", "bucket": "skipping", "state": "SKIPPED"}]
+)
 
 
 class FakeRunner:
@@ -150,10 +154,10 @@ def test_delivers_through_every_stage_in_order(
         f"git add -- {TEMPLATE}",
         "git commit -F",
         "worktree add --detach",
-        "py -m pytest -q",
         "py -m ruff check .",
         "py -m black --check .",
         "py scripts/sync_discovery.py --check",
+        "py -m pytest -q",
         " ".join(push),
         "gh pr create --base main --head agent/feat-a-thing --title feat: add a thing",
         "gh pr checks 7 --watch --fail-fast",
@@ -256,9 +260,27 @@ def test_refuses_a_listed_path_without_changes(live_dir):
     assert not runner.ran("git commit")
 
 
-def test_failed_local_check_stops_before_push(live_dir):
-    runner = FakeRunner(live_dir, overrides={"-m pytest": (1, "1 failed")})
+def test_failed_local_check_stops_before_push(live_dir, capsys):
+    output = (
+        "...\n" * 45
+        + "E   Git failed for https://user:TOKEN@example.org/remote\n"
+        + "secondary error\n" * 100
+        + "1 failed"
+    )
+    runner = FakeRunner(live_dir, overrides={"-m pytest": (1, output)})
     assert _delivery(runner).deliver() == deliver.EXIT_CHECKS
+    assert not runner.ran("git push")
+    assert runner.ran("git worktree remove --force")
+    report = capsys.readouterr().out
+    assert "Git failed for https://***@example.org/remote" in report
+    assert "TOKEN" not in report and "1 failed" in report
+    assert report.count("secondary error") < 100
+
+
+def test_stale_discovery_stops_before_running_the_suite(live_dir):
+    runner = FakeRunner(live_dir, overrides={"scripts/sync_discovery.py": (1, "stale help")})
+    assert _delivery(runner).deliver() == deliver.EXIT_CHECKS
+    assert not runner.ran("-m pytest")
     assert not runner.ran("git push")
     assert runner.ran("git worktree remove --force")
 
@@ -272,6 +294,37 @@ def test_failed_ci_stops_before_merge(live_dir):
     assert _delivery(runner).deliver() == deliver.EXIT_CI
     assert not runner.ran("gh pr merge")
     assert not runner.ran("espansr refresh")
+
+
+@pytest.mark.parametrize("job", CI_JOBS)
+@pytest.mark.parametrize("outcome", ["missing", "SKIPPED", "NEUTRAL"])
+def test_each_required_ci_job_needs_a_final_success(live_dir, capsys, job, outcome):
+    runner = FakeRunner(live_dir)
+    final = [check for check in json.loads(PASSING) if check["name"] != job]
+    if outcome != "missing":
+        bucket = "skipping" if outcome == "SKIPPED" else "pass"
+        final.append({"name": job, "bucket": bucket, "state": outcome})
+
+    def changed_result(argv, **kwargs):
+        if "--watch" in argv:
+            runner.overrides["gh pr checks 7 --json"] = (0, json.dumps(final))
+        return runner(argv, **kwargs)
+
+    assert _delivery(changed_result).deliver() == deliver.EXIT_CI
+    assert f"{job} {outcome}" in capsys.readouterr().out
+    assert not runner.ran("gh pr merge")
+    assert not runner.ran("espansr refresh")
+
+
+def test_ci_waits_for_the_matrix_when_only_optional_checks_have_appeared(live_dir):
+    optional = [check for check in json.loads(PASSING) if check["name"] == "automerge"]
+    runner = FakeRunner(live_dir, overrides={"gh pr checks 7 --json": (0, json.dumps(optional))})
+
+    def register_jobs(_):
+        assert not runner.ran("--watch")
+        runner.overrides.clear()
+
+    assert _delivery(runner, sleep=register_jobs).deliver() == 0
 
 
 def test_verify_requires_espanso_running_independently_on_windows(live_dir):

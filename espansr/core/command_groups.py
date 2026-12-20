@@ -25,9 +25,10 @@ COMMAND_GROUPS = (
         "keep-moving",
         "Keep work moving",
         "Do a request end to end, coordinate workers, resume unfinished work, resolve blockers, "
-        "apply feedback, or answer recommendations.",
+        "apply feedback, answer recommendations, or deliver verified work.",
         (
             "one_shot",
+            "work_merge",
             "simplest-thing",
             "agent-orchestration",
             "continue",
@@ -155,14 +156,15 @@ COMMAND_GROUPS = (
     CommandGroup(
         "create-assets",
         "Create images & prompts",
-        "Create an image, reusable command template, or scoped prompt for future work, or "
-        "improve one from a good result.",
-        ("image_generator", "template_builder", "reverse_engineer", "meta"),
+        "Create an image, project instructions, or a reusable prompt. Improve a prompt "
+        "from a good result.",
+        ("image_generator", "template_builder", "reverse_engineer", "meta", "project_init_llm"),
     ),
     CommandGroup(
         "personal-programs",
         "Personal programs",
-        "Review finances, work through personal decisions or growth, or coordinate your systems.",
+        "Review finances, make personal decisions, work on growth, coordinate your systems, "
+        "or run morning and night routines.",
         (
             "finance_review",
             "project_personal_growth",
@@ -216,6 +218,10 @@ _CUES = {
         "Create a PDF",
         "You have rough notes or references and need a finished PDF for a specific reader.",
     ),
+    "article-dive": (
+        "Explore articles",
+        "Investigate selected articles in depth with sources in one research session.",
+    ),
     "shopping": (
         "Choose a product",
         "You want the exact fit and an offer you can order for your destination and deadline.",
@@ -268,7 +274,7 @@ _CUES = {
     ),
     "dense-plan": (
         "Write a dense plan",
-        "You want a tested, reviewed plan to follow yourself or hand to an agent.",
+        "You want a plan reviewed for gaps before you follow it or hand it to an agent.",
     ),
     "simplest-thing": (
         "Make the smallest viable change",
@@ -292,7 +298,7 @@ _CUES = {
     ),
     "human-litmus": (
         "Draft checks",
-        "A fresh model needs a project brief and observable checks of intended outcomes.",
+        "A fresh model should verify and repair in scope. Add `verify only` to skip repairs.",
     ),
     "verification": (
         "Verify & repair",
@@ -444,8 +450,8 @@ _CUES = {
         "You need source-grounded instructions with plain, copyable steps.",
     ),
     "html-help-doc": (
-        "Create runbook",
-        "You want an interactive HTML help document with result tracking and copy-back.",
+        "Create HTML guide",
+        "Turn findings into a navigable reference or a procedure into a tracked runbook.",
     ),
     "speechify": (
         "Prepare audio",
@@ -463,6 +469,10 @@ _CUES = {
     "meeting_actions": (
         "Meeting actions",
         "A Pocket transcript needs a concise meeting summary and your actions for review.",
+    ),
+    "cb_sync": (
+        "Coordinate a sync",
+        "Prepare an agenda and invite or reconcile actions from a completed meeting.",
     ),
     "cb_agenda": (
         "Prepare meeting",
@@ -486,7 +496,7 @@ _CUES = {
     ),
     "project_personal_growth": (
         "Growth session",
-        "You want a guided Personal Growth session and accurate program records.",
+        "Record progress directly and confirm changes to the plan or milestones.",
     ),
     "finance_review": (
         "Review finances",

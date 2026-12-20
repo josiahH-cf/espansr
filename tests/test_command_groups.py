@@ -21,7 +21,10 @@ def test_all_bundled_and_system_commands_have_curated_groups():
     assert {wid for group in COMMAND_GROUPS for wid in group.workflows} <= {
         workflow.id for workflow in workflows.workflows
     }
-    assert all(command_cue(entry)[1] for entry in entries)
+    for entry in entries:
+        role, cue = command_cue(entry)
+        assert role != (entry.category or entry.source), entry.trigger
+        assert cue, entry.trigger
 
 
 def test_context_and_litmus_belong_to_multiple_relevant_groups():
@@ -34,6 +37,8 @@ def test_context_and_litmus_belong_to_multiple_relevant_groups():
     assert {g.id for g in groups_for(entry("human-litmus"))} == {"carry-context", "check-work"}
     moving = next(g for g in COMMAND_GROUPS if g.id == "keep-moving")
     assert {"continue", "unblock", "context-reset"} <= set(moving.capabilities)
+    assert {g.id for g in groups_for(entry("work_merge"))} == {"tools-setup", "keep-moving"}
+    assert {g.id for g in groups_for(entry("project_init_llm"))} == {"tools-setup", "create-assets"}
 
 
 def test_file_identity_and_membership_survive_trigger_and_display_name_changes(tmp_path):

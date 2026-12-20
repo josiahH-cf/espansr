@@ -81,6 +81,52 @@ def test_search_navigate_research_in_html_surfaces_html_help_doc():
     )
 
 
+def test_plain_language_selects_the_requested_job_among_related_commands():
+    entries = _bundled_entries()
+    searches = {
+        "summarize this document": ":explain",
+        "make this easier to understand": ":show-me",
+        "brainstorm an idea": ":riff",
+        "improve the prompt that produced this": ":reverse-engineer",
+        "add a note": ":template-builder",
+        "edit my email": ":revise",
+        "check for secrets before sharing": ":sanitize",
+        "commit and push my changes": ":work-merge",
+        "clean up old branches": ":repo-reconcile",
+        "I'm stuck": ":unblock",
+        "I’m stuck": ":unblock",
+    }
+    for query, expected in searches.items():
+        assert _top_trigger(entries, {"text": query}) == expected, query
+
+
+def test_explicit_trigger_outranks_metadata_without_hiding_related_results():
+    from espansr.core.recommend import RecommendationQuery, recommend
+
+    entries = _bundled_entries()
+    for entry in entries:
+        query = RecommendationQuery(text=f"  {entry.trigger.upper()}  ")
+        assert recommend(entries, query)[0].entry == entry
+    results = recommend(
+        entries, RecommendationQuery(text=":sync"), favorites=(":alfred-code-sync",)
+    )
+    assert results[0].entry.trigger == ":sync"
+    assert ":alfred-code-sync" in [result.entry.trigger for result in results[1:]]
+
+
+def test_ambiguous_searches_surface_both_the_short_and_specific_intent():
+    from espansr.core.recommend import RecommendationQuery, recommend
+
+    entries = _bundled_entries()
+    for short, specific, expected in (
+        ("smoke test", "smoke test with synthetic data", ":canary-runner"),
+        ("be accurate", "be accurate and verify facts", ":tddh"),
+    ):
+        results = recommend(entries, RecommendationQuery(text=short))
+        assert expected in [result.entry.trigger for result in results[:2]], short
+        assert _top_trigger(entries, {"text": specific}) == expected, specific
+
+
 @pytest.mark.parametrize("text", ("create a reusable prompt", "revise an existing prompt template"))
 def test_search_reusable_prompt_authoring_surfaces_template_builder(text):
     assert _top_trigger(_bundled_entries(), {"text": text}) == ":template-builder"

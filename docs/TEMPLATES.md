@@ -25,6 +25,11 @@ template files:
 - `:coms` opens a lightweight popup showing your available triggers (`espansr-commands.yml`)
 - `:sync` runs `espansr sync` — pull official shared starters into local Espanso (`espansr-sync.yml`)
 
+In `:coms`, type an exact trigger such as `:sync` to put it first, or describe
+the job in ordinary words. Commands can appear in more than one group. Find
+`:work-merge` under both **Keep work moving** and **Git, setup & files**.
+`:project-init-llm` also appears under **Create images & prompts**.
+
 The bundled starter set also ships reusable AI prompt notes. Every bundled
 prompt is surfaced in the live `:coms` popup, in the `:espansr` quick reference,
 and here. The list below is generated from the same source as the `:espansr`
@@ -50,23 +55,23 @@ Use `:espansr` for the current quick reference list.
 Use `:cb-sync` with the exact shared workbook from private context. Build an
 upcoming agenda from stated priorities or reconcile decisions and actions from
 selected evidence for a completed meeting. Related topics can share a bullet.
-After approval, update the agenda and managed description block on the exact
+Check write access before asking for approval. If either the workbook or
+calendar is read-only, preview the agenda and invite together and flag missing links. Seek
+approval only for available writes. Update the approved agenda and invite block on the exact
 Monday or Thursday occurrence, with superseded topics and open actions tracked
 in the existing workbook. Use the same agenda link in the unsent email draft.
-When a required write is unavailable, use the paste-ready output. Use
-`:cb-agenda` for a standalone agenda draft.
+Use `:cb-agenda` for a standalone agenda draft.
 For completed meetings, `:cb-sync` also proposes changes to shared Cherry Bridge
 entrypoints' checkpoints through Dot's day or week review. Standing changes
 require verification outside the meeting notes. Ask-first changes require
 explicit approval by proposal ID. It returns any unapplied checkpoint proposals.
 
-`:pmi-auth` expands into a thin WSL Bash invocation of the registered PMI
-release's `scripts/pmi-auth`. Run it from any WSL directory with `python3`
-and native Bash available. It reads
-`~/.local/state/pmi-kc-release/checkout-pair.json` to select the current native
-release, so it does not pin a temporary authoring checkout or copy PMI's auth
-implementation into the template. A missing registration or entrypoint stops
-with a `NOT READY` error; the command never guesses another checkout.
+`:pmi-auth` runs `scripts/pmi-auth` in PMI's verified auth-only checkout
+beside the registered release. Run it from any WSL directory with Bash and
+`python3`. The helper reads `~/.local/state/pmi-kc-release/checkout-pair.json`
+to locate the release and verifies the auth checkout before running it.
+A missing registration, verified checkout or entrypoint stops with a
+`NOT READY` error. The helper never guesses another checkout.
 
 The PMI entrypoint checks existing GitHub, Google CLI/ADC and provider
 configuration, reuses the serialized managed Admin browser profile, and
@@ -85,8 +90,11 @@ invocation when checking without attended enrollment. The template invokes
 the normal reuse-first command; it does not add a PowerShell launcher.
 
 Bundled prompts are self-contained and can be selected by the job they perform.
-`:project-init-llm` establishes `AGENTS.md` as a canonical repository instruction
-contract, and `:feature` clarifies feature intent into a ready native
+`:project-init-llm` puts established repository guidance in `AGENTS.md`.
+It checks whether the client loads that file directly and uses an explicit
+`@AGENTS.md` import when a Claude instruction file needs to load it. It leaves
+unresolved policies and hypothetical work records out of standing instructions.
+`:feature` clarifies feature intent into a ready native
 specification by default, or a standalone implementation meta-prompt when no
 native authoring mechanism exists or that format is requested. Verification
 fits the actual feature and project requirements. It stops before implementing
@@ -94,6 +102,9 @@ the feature itself.
 
 `:project-init` was replaced by `:project-init-llm`; the old trigger does not
 expand (see [Retired triggers](#retired-triggers)).
+Use `:q&a` with a question for an evidence-based answer. On its own, the
+trigger asks for your first question.
+
 Use `:explain` as the single command for current-context distillation,
 source-grounded summarization, and plain-English explanation. It produces a
 faithful one-page result of three paragraphs, bullets, and an occasional inline
@@ -109,7 +120,8 @@ if built to specification. It adapts its format to the thing, separates multiple
 specifications with descriptive headings, and uses grounded, clearly hypothetical
 examples where helpful. It distinguishes projected results from verified work,
 without mandatory report headings or a fixed output contract. Use
-`:reality-min` for the same account as one or two sentences and at most ten plain
+`:reality-min` to summarize what happened, what is true, or what would happen
+in one or two sentences and at most ten plain
 `- ` bullets (fewer when fewer suffice, and no headings, tables, or nested
 bullets). Use `:gaps` for critical gap or first-principles review: it is a
 review-category note with a single optional callout area at its end, and it
@@ -141,7 +153,9 @@ approval gates, or task execution merely to explain something.
 Use `:dictation-to-pdf` to turn rough dictation, notes, and references into a
 finished PDF with checked pages, links, and assets. Reach for `:show-me` for
 an inline explanation, `:visual` for a standalone visual, or `:html-help-doc`
-for an interactive runbook.
+for a self-contained HTML document. Research and findings get a navigable
+reference with sources beside claims. Procedures get a runbook with results,
+evidence and copy-back controls. Mixed documents track only the procedure.
 
 Use `:clarify-features` for a recurring specification-writing session over a
 batch of rough ideas, dictated notes, or edits. It first inspects the actual
@@ -176,30 +190,35 @@ Use `:revise` to clean up messaging while preserving the original meaning and
 following any style or wording direction included in the prompt input.
 
 `:revise`, `:cliche`, and `:sanitize` cover three distinct editing jobs.
-`:revise` makes general clarity, structure, and wording edits. `:cliche` runs
+`:revise` improves clarity and wording while keeping substantive corrections,
+exclusions and limits. `:cliche` runs
 a specialized pass that removes formulaic AI-style clichés and restores a
 natural, specific voice. `:sanitize` is broader still: it reviews workspace,
 privacy, sensitive-data, provenance, and shareability concerns rather than
 prose style.
 
 Use `:cliche` on supplied text, a referenced source, or the most recent
-eligible prose already in view when its marker is blank. It preserves meaning
-and formatting, returns only the edited text, and makes no authorship claim and
-no guarantee about AI-detector outcomes.
+eligible prose already in view when its marker is blank. It preserves meaning,
+document type, links and useful structure while reducing decorative emphasis.
+It returns only edited text and makes no authorship or AI-detector guarantees.
 
 Use `:article-flow-revision` in GPT to revise an article on The Productive
-Prompter from your own feedback. The Article Flow prompt first reads the newest
-article (or the one you name), retrieves its public revision source, confirms
-context and readiness, asks for your thoughts, and waits before drafting. You
+Prompter from your own feedback. With no article named, it checks the verified
+Tuesday publication receipt in the Article Flow task's handoff comments or a
+receipt you supply. A missing, stale or conflicting receipt stops the review.
+It never falls back to the newest article. Name an article for standalone
+review. It retrieves the public revision source, confirms readiness, asks for
+your thoughts, and waits before drafting. You
 do not upload source.json or article.md. A public repository mirror is the
 fallback when the site cannot be read; fresh request tags avoid stale caches.
-After editing, GPT returns a downloadable review ZIP and a copyable ingestion
-prompt. The ZIP contains readable article Markdown, exact feedback, private notes,
+After editing, GPT returns a review ZIP, a copyable ingestion prompt and a
+separate private review PDF that stays outside the ZIP. The ZIP contains
+readable article Markdown, exact feedback, private notes,
 authentic source when available, and optional semantic diagrams or actual local
 PNG/JPEG captures. A manifest maps the files; missing legacy source is retrieved
 and verified by the backend. Return the ZIP to Article Flow, which validates it,
-renders diagrams, imports declared captures and verifies publication within your
-actual authorization. Failed checks retain the candidate. Expanding this trigger
+renders diagrams and imports declared captures. Publishing that revision needs
+separate authorization and verification. Failed checks retain the candidate. Expanding this trigger
 only inserts the prompt and starts nothing.
 
 Use `:ui-ux-audit` for a standalone, evidence-led UI/UX audit that then
@@ -211,7 +230,8 @@ implements the evidence-supported, actionable front-end improvements within the
 authorized scope and verifies the changed experience. It records that work in
 an audit-and-improvement report directly in the console or chat, with HTML or
 another export only when requested, and you
-can ask for an audit without edits. It is independent of `:audit` (the generic
+can ask for an audit without edits. It reports failed, partial and unverified
+checks on the relevant surfaces. It is independent of `:audit` (the generic
 decision packet), `:sanitize`, and `:cliche`: it does not sanitize workspaces or
 rewrite prose, and it never directs you to run another trigger.
 
@@ -225,7 +245,8 @@ before/after results alongside the correctness comparison: tests collected,
 pass/fail/skip counts, coverage or the project's own gate, and repeat-run
 stability. It never reports a timing it did not measure, and it does not buy
 speed by deleting, skipping, or loosening tests — a change that would reduce
-what the suite proves is presented to you as a decision instead.
+what the suite proves is presented to you as a decision instead. It rolls back
+only its own edits when experiments regress, preserving concurrent work.
 
 Use `:friction` when a project's tests, installation path, or agent context and
 instructions cost more upkeep than they should. It measures a baseline for each
@@ -324,7 +345,10 @@ in order whether the spec was executed in full, whether the application is stabl
 what changed outside the spec, what risk the change carries, what loose ends
 remain, what work and tests are missing, how the spec itself should be tightened,
 and which governance or documentation updates are due, closing with a PASS, PASS
-WITH FOLLOW-UPS, or FAIL verdict derived from tagged severities. When the spec
+WITH FOLLOW-UPS, or FAIL verdict. A Blocker means FAIL. A Major finding without
+a Blocker means PASS WITH FOLLOW-UPS. Minor findings and notes still appear
+under PASS. Mark an unobserved requirement Unverified and name the missing
+observation. It counts as Major unless a Blocker applies. When the spec
 requires the work to be published, installed, or used, it reports each delivery
 link separately (candidate checks, published revision, installed or running
 revision, real user path, and any needed human observation); a merged pull
@@ -367,7 +391,7 @@ drafts a dense plan with numbered steps, each with a check and a failure
 response, plus risks, verification, and a handoff for an executor with no
 prior context. It then pressure-tests the draft and revises it. Once you agree,
 it reviews the agreed plan adversarially as a fresh executor would follow it
-and returns one copy-ready plan you can follow yourself or hand to an agent. It
+and reports changes and remaining uncertainties alongside the copy-ready plan. It
 never carries out the plan or switches the session into a planning mode;
 `:one-shot` is the note that also does the work.
 
@@ -469,12 +493,13 @@ UNVERIFIED. The authoring invocation does not execute these actions itself.
 | Trigger | Input | Changes files? | Output | Not for |
 |---------|-------|----------------|--------|---------|
 | `:verify` | Work claimed complete (implemented feature, handoff, prior verification report, or context packet) plus optional appended notes | Yes — fixes clear, safe, in-scope issues and aligns affected docs; stops and reports when a fix needs product decisions, broad refactors, destructive operations, credentials, or external access | Report of what was verified, fixed, documented, and still risky | Work that has not been implemented yet |
-| `:adversary-review` | A unit claimed complete and its spec of record (diff, branch, PR, commit range, files, checks to run) | No — read-only; runs relevant non-destructive checks, never fixes, never commits or pushes | Console review with scope, verification, one PASS/PASS WITH FOLLOW-UPS/FAIL verdict, and relevant findings sections | Getting issues repaired in the same pass, or work not yet implemented |
+| `:adversary-review` | A unit claimed complete and its spec of record (diff, branch, PR, commit range, files, checks to run) | No — read-only; runs relevant non-destructive checks, never fixes, never commits or pushes | Scope, evidence and one verdict. FAIL for a Blocker, PASS WITH FOLLOW-UPS for Major, PASS for Minor or less | Getting issues repaired in the same pass, or work not yet implemented |
 | `:gaps` | Finished material to challenge (research, a plan, a report, a goal contract, a handoff) plus optional callouts | No — reviews only the provided material and what it directly names | Console review of material findings, evidence, confidence, priorities, and decisions, without empty categories | Material that does not exist yet |
 | `:litmus` | Selected features or deliverables, specifications, accepted decisions, recent changes, or an existing checklist | No during authoring — its generated prompt directs the receiving model's verification and scoped repairs | Compact fresh-model brief plus unanswered binary checks of human, visual, behavioral, and artifact outcomes | Executing the verification in the authoring invocation, or accepting code written as proof of the intended outcome |
+| `:canary-runner` | Developed work, scope and optional test-data location | Creates synthetic data and verifies cleanup after a pass or on request. Preserves application code. | PASS, FAIL, PARTIAL or BLOCKED with observations and any residual data | Fixes, deployments or broad regression tests |
 | `:journey` | One real user journey, the exact sample input, and the intended outcome (or a handoff describing them) | Yes — fixes only demonstrated in-scope gaps behind a failing check, then repeats the exact sample; honors observe-only requests | Starting state, an expected/observed/evidence table per step with the failing seam, changes, repeat observations, and UNVERIFIED steps with the human observation that would settle them | Synthetic canary runs without repairs, whole-application audits, or verification checks authored for another model |
 | `:feedback` | Accepted current-cycle feedback, directives appended after the marker, and project evidence (verification report, feedback directives, gap review, context packet) | Yes — applies the narrowest coherent change and updates affected tests, docs, and generated surfaces; returns patch-ready content when it cannot write | Evidence-based summary ending in a status of applied, partial, patch-ready, or blocked | An open-ended feedback loop, new scope, or persistent feedback memory |
-| `:troubleshoot` | Symptoms, reproduction steps, failing output, files, constraints, and prior attempts | Yes — test-first minimal fix plus the in-scope follow-ups the affected-area review requires | Summary of what failed, the cause, what changed, what verification passed, and which affected areas were checked | Nothing is failing (verify or review the work instead) |
+| `:troubleshoot` | Symptoms, reproduction steps, failing output, files, constraints, and prior attempts | Yes — test-first minimal fix plus the in-scope follow-ups the affected-area review requires | Summary of what failed, the cause, what changed, what verification ran and what it showed, and which affected areas were checked | Nothing is failing (verify or review the work instead) |
 | `:bring-back-feature` | What used to work, what happens now, and roughly when it changed, plus any history, logs, or prior attempts | Yes — a forward fix through the current owner with a regression guard; never reverts commits, resets history, or touches other sessions' work | Evidence that it used to work, the breaking change and its intent, the restoration, guard and verification results, and remaining limits | A feature that never worked, or a new failure with no known-good past |
 | `:core-behaviors` | The project, optionally the behaviors you consider important, recent problems, or constraints | Yes, after exactly one question round — fixes only the confirmed behaviors, adds guarding checks, and records the guarantees; unconfirmed items stay unchanged | Behavior inventory and one numbered question batch, then the stabilization contract, deferred items, changes, and a before/after verification table | Debugging one failure, or a read-only review |
 | `:dedupe` | An evolved project, optionally its new direction, known conflicts, or focus areas | Yes, after your approval — applies only approved reconciliation items; honors "audit only" | The project's instruction hierarchy, current-direction summary, and numbered findings with recommendations, then applied and unchanged items with verification | A read-only deletion list, or a measured upkeep pass |
@@ -498,6 +523,7 @@ name, validate it with `git check-ref-format --branch`, refuse a name that
 already exists or starts with `-`, and create and switch to the branch; from a
 clean `main` they update `main` before branching, and from a dirty `main` they
 carry the work onto the new branch and rebase it from the updated `main`.
+From another branch they branch at the current commit without updating `main`.
 
 ### Retired triggers
 
@@ -624,7 +650,8 @@ a concrete test. These prompts do not themselves authorize underlying actions.
 work through its established delivery process, aligns local and remote main and
 prunes confirmed obsolete owned branches, worktrees and versions. It checks
 unique work, ownership and active sessions rather than inferring disposability
-from age. Dirty, active, unknown or third-party work remains preserved. CI
+from age. Code edits are limited to conflict resolution and repairs required by
+integration. Dirty, active, unknown or third-party work remains preserved. CI
 changes require justified scope and policy support; required merge gates are
 never bypassed. Its numbered audit does not add a routine approval ceremony,
 but unresolved intent and consequential destructive or security actions retain
@@ -638,6 +665,20 @@ work, run online readiness checks, and compare project records with the
 implementation. The brief separates GitHub and local results from the other
 founder's last verified state and recommends one or two next actions for the
 current founder.
+
+## Personal programs
+
+`:finance-review` uses the period you name. By default the current month
+sets the budget comparison, the rolling month catches delayed postings and
+the last full week provides context. These windows overlap. A connection
+problem alone does not establish that setup was deferred.
+
+`:project-systems` follows the active Project for implementation or practice.
+The retired System record is a historical reference. `:project-decision-helper`
+keeps reversible choices brief and asks only questions that can affect the
+choice. `:project-personal-growth` mirrors the guide in the Vault. Record
+observed progress directly, and confirm proposed changes to plans or
+milestones before applying them.
 
 ## Dot Morning and Night
 
@@ -660,6 +701,10 @@ them inline and says they were not saved. Its invocation authorizes supported
 preparation and eligible work. Both prompts retain freshness, omissions, real
 deadlines, recurring-task meaning, read-only calendars and original work
 identities. Neither prompt adds a schedule or permissions.
+
+Both reviews leave tasks labeled `na-ai` unchanged and suggest any edit in
+one line. Length limits govern new wording. Existing text stays intact unless
+you direct a change.
 
 Both reviews use the current checkpoint from Day. A wording edit, a known
 wait with its check-by date or clearing a resolved wait needs no second
@@ -703,8 +748,9 @@ Create templates with the GUI **New** and **Save** actions, by importing a JSON
 file with `espansr import`, or by adding a JSON file that follows the schema
 above to the live template directory.
 
-Bundled helper prompts such as `:template-builder` can help draft template JSON,
-but the saved file still needs to validate with `espansr validate`.
+`:template-builder` checks existing commands, recommends an answer for each
+open choice, and identifies where to verify missing facts. It follows your
+requested delivery stage. Check saved files with `espansr validate`.
 
 When you add or rename a bundled prompt note, register it once in
 `espansr/core/discovery.py` and run `python scripts/sync_discovery.py`. That

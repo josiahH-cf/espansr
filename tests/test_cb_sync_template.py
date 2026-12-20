@@ -21,7 +21,12 @@ def test_cb_sync_is_public_safe_and_review_gated(cb_sync):
     content = cb_sync["content"]
     assert not re.search(r"https?://|[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}", content)
     assert "exact native Sheets URL or ID from private context" in content
-    assert content.index("Wait for explicit approval") < content.index("Apply only approved")
+    preflight = content.index("Check available read and write capabilities")
+    fallback = content.index("If either the agenda cell or the invite is unwritable")
+    approval = content.index("Wait for explicit approval")
+    assert preflight < fallback < approval < content.index("Apply only approved")
+    assert "return both together" in content[fallback:approval]
+    assert "no approval for paste-ready output" in content[fallback:approval]
     assert content.endswith("USER CONTEXT, GOAL, OR NOTES BELOW. IGNORE IF BLANK.\n\n")
 
 

@@ -1,10 +1,11 @@
 # Claude Code — Session Rules
 
-Follow [AGENTS.md](AGENTS.md) for the repository rules. This file only adds Claude-specific session hygiene.
+@AGENTS.md
+
+These notes cover Claude-specific session behavior.
 
 ## Session Discipline
 
-- Read `AGENTS.md` before editing.
 - Inspect the relevant files and current git state before changing anything.
 - Keep work scoped to the user request.
 - Reflect every bundled prompt note everywhere it is discovered. Add the template JSON in `templates/`, register it in `espansr/core/discovery.py`, and run `python scripts/sync_discovery.py` to regenerate the `:espansr` quick help and `docs/TEMPLATES.md` from that single source. `tests/test_discovery_sync.py` enforces it. Surfacing helpful notes everywhere is the project's purpose.

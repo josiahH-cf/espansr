@@ -1,4 +1,4 @@
-"""Contract tests for the :html-help-doc interactive HTML runbook prompt.
+"""Contract tests for the :html-help-doc reference and interactive runbook prompt.
 
 These tests read the checked-in ``templates/html_help_doc.json`` and guard the
 trigger, metadata, and the core behavioral requirements of the reusable prompt
@@ -87,6 +87,22 @@ def test_html_help_doc_builds_a_self_contained_offline_artifact():
     assert "HTML5" in content
     assert "file://" in content
     assert "inline" in content
+
+
+def test_html_help_doc_presents_research_without_inventing_a_procedure():
+    content = _content()
+    common, _, procedures = content.partition("## Runbooks only")
+    runbook, _, checks = procedures.partition("## Quality checks before delivery")
+    assert "no procedure to run, build a navigable reference" in common
+    assert "linked table of contents" in common
+    assert "evidence beside the claims" in common
+    assert "Omit step statuses, input fields, an overall result, and copy-back" in common
+    assert "When a procedure is requested but details are missing" in common
+    assert "For mixed material, track only the actual procedure" in common
+    assert "For a reference, skip to Quality checks before delivery" in runbook
+    for section in ("Input model", "Step model", "Overall result", "Copy-back Markdown"):
+        assert f"### {section}" in runbook
+    assert "For a reference, check the contents links" in checks
 
 
 def test_html_help_doc_defines_step_result_tracking():

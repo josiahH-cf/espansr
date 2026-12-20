@@ -159,6 +159,9 @@ def test_ui_ux_audit_covers_all_per_screen_checks():
     content = _content()
     for check in [f"SC-{n:02d}" for n in range(1, 11)]:
         assert check in content, check
+    assert "principles relevant to each in-scope surface" in content
+    assert "Report failures, partial results, and anything you could not verify" in content
+    assert "Give every applicable item an explicit result" not in content
 
 
 def test_ui_ux_audit_covers_all_anti_patterns():

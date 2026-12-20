@@ -351,10 +351,8 @@ def test_find_espanso_uses_path_when_available(tmp_path):
     assert result == fake_exe
 
 
-def test_find_espanso_falls_back_to_localappdata(tmp_path):
+def test_find_espanso_falls_back_to_localappdata(tmp_path, monkeypatch):
     """_find_espanso_executable() falls back to %LOCALAPPDATA%/Programs/Espanso when not on PATH."""
-    import os
-
     from espansr.integrations.espanso import _find_espanso_executable
 
     # Create the expected file structure under tmp_path
@@ -363,10 +361,8 @@ def test_find_espanso_falls_back_to_localappdata(tmp_path):
     espanso_cmd = espanso_dir / "espanso.cmd"
     espanso_cmd.write_text("@echo off")
 
-    with (
-        patch("shutil.which", return_value=None),
-        patch.dict(os.environ, {"LOCALAPPDATA": str(tmp_path)}),
-    ):
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    with patch("shutil.which", return_value=None):
         result = _find_espanso_executable()
 
     assert result == str(espanso_cmd)
@@ -399,16 +395,12 @@ def test_find_espanso_prefers_localappdata_daemon_without_path_wrapper(tmp_path,
         assert _find_espanso_executable() == str(daemon)
 
 
-def test_find_espanso_returns_none_when_not_found(tmp_path):
+def test_find_espanso_returns_none_when_not_found(tmp_path, monkeypatch):
     """_find_espanso_executable() returns None when Espanso is not on PATH or LOCALAPPDATA."""
-    import os
-
     from espansr.integrations.espanso import _find_espanso_executable
 
-    with (
-        patch("shutil.which", return_value=None),
-        patch.dict(os.environ, {"LOCALAPPDATA": str(tmp_path)}),
-    ):
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    with patch("shutil.which", return_value=None):
         result = _find_espanso_executable()
 
     assert result is None
@@ -540,9 +532,8 @@ def test_migrate_config_dir_skips_when_no_old(tmp_path):
     assert result is False
 
 
-def test_get_config_dir_triggers_migration(tmp_path):
+def test_get_config_dir_triggers_migration(tmp_path, monkeypatch):
     """get_config_dir() automatically migrates old config dir."""
-    import os
     import platform as _platform_mod
 
     from espansr.core.config import get_config_dir
@@ -560,12 +551,9 @@ def test_get_config_dir_triggers_migration(tmp_path):
     # Patch the correct variable for this platform and clear the cache so the
     # patched value is picked up, then restore afterwards.
     env_key = {"Windows": "APPDATA", "Darwin": "HOME"}.get(native_platform, "XDG_CONFIG_HOME")
+    monkeypatch.setenv(env_key, str(tmp_path))
     get_platform_config.cache_clear()
-    try:
-        with patch.dict(os.environ, {env_key: str(tmp_path)}):
-            config_dir = get_config_dir()
-    finally:
-        get_platform_config.cache_clear()
+    config_dir = get_config_dir()
 
     assert config_dir == base / "espansr"
     assert not old_dir.exists()

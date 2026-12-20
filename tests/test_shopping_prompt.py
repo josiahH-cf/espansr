@@ -28,4 +28,7 @@ def test_shopping_prompt_filters_offers_before_ranking():
     assert "required quantity, destination, deadline, and fulfillment method" in prompt
     assert "An unknown that prevents proving a hard requirement" in prompt
     assert "no verified match" in prompt
+    assert "live fulfillment is unconfirmed, list it separately" in prompt
+    assert "link or step needed to confirm it" in prompt
+    assert "Keep it out of the eligible comparison" in prompt
     assert "Do not add anything to a cart, reserve it, or purchase it" in prompt

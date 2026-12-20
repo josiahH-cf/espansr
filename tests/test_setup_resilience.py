@@ -35,15 +35,10 @@ def test_get_platform_cached():
     get_platform.cache_clear()
 
 
-def test_get_platform_config_cached():
+def test_get_platform_config_cached(monkeypatch):
     """get_platform_config() returns the identical object on repeat calls (lru_cache)."""
-    import os
-
-    with (
-        patch("espansr.core.platform.get_platform", return_value="linux"),
-        patch.dict(os.environ, {}, clear=False),
-        patch.object(os.environ, "get", side_effect=lambda k, d=None: d),
-    ):
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    with patch("espansr.core.platform.get_platform", return_value="linux"):
         get_platform_config.cache_clear()
         first = get_platform_config()
         second = get_platform_config()
