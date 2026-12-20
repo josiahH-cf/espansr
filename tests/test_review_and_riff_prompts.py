@@ -248,6 +248,17 @@ def test_dot_reviews_include_the_task_caps_and_preserve_earlier_text(stem):
     assert "Leave existing text intact unless the user directs a change." in content
 
 
+@pytest.mark.parametrize("stem", ["dot_morning", "dot_night"])
+def test_dot_rewording_requires_user_direction_even_with_a_date_suggestion(stem):
+    content = load(stem)["content"]
+    guard = "Never write a task labeled `na-ai`; suggest its change in one line instead."
+    assert content.index(guard) < content.index("before replacing a title or description")
+    _, edits = content.split("## Carry checkpoint edits forward", 1)
+    assert "Use `checkpoint-reword` only when the user requested or approved the edit" in edits
+    assert "For user-authorized wording plus a suggested date, apply the wording" in edits
+    assert "For wording plus a suggested date, apply the wording" not in edits
+
+
 def test_dot_reviews_keep_checkpoints_under_their_change_classes():
     assert_instructions(
         "dot_morning",
@@ -274,8 +285,8 @@ def test_dot_reviews_keep_checkpoints_under_their_change_classes():
         "Entrypoint tasks and their checkpoint sub-tasks are not ordinary flexible tasks.",
         "Move a waiting entrypoint's next occurrence to its check-by date through the Day "
         "review owner's entrypoint-check-by change, keeping its recurrence, without asking.",
-        "For wording plus a suggested date, apply the wording and keep the original date "
-        "until directed.",
+        "For user-authorized wording plus a suggested date, apply the wording and keep "
+        "the original date until directed.",
         "Never write a task labeled `na-ai`; suggest its change in one line instead.",
     )
 

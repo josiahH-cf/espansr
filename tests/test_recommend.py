@@ -114,6 +114,33 @@ def test_explicit_trigger_outranks_metadata_without_hiding_related_results():
     assert ":alfred-code-sync" in [result.entry.trigger for result in results[1:]]
 
 
+def test_custom_triggers_match_literally_before_casefold_and_metadata():
+    from espansr.core.command_catalog import CommandCatalogEntry
+    from espansr.core.recommend import RecommendationQuery, recommend
+
+    entries = _bundled_entries()
+    for trigger in ("/sync/", "/!/", ":Sync", "sync"):
+        local = CommandCatalogEntry(trigger, "Local shortcut", "", "", "template")
+        results = recommend(
+            [*entries, local],
+            RecommendationQuery(text=f" {trigger} "),
+            favorites=(":sync", ":alfred-code-sync"),
+        )
+        assert results and results[0].entry == local, trigger
+        if trigger == ":Sync":
+            assert results[1].entry.trigger == ":sync"
+        if trigger == "/sync/":
+            assert _top_trigger([*entries, local], {"text": "/SYNC/"}) == trigger
+
+
+@pytest.mark.parametrize("apostrophe", ["'", "’"])
+def test_negative_contractions_do_not_start_can_and_t_prefix_searches(apostrophe):
+    entries = _bundled_entries()
+    assert _top_trigger(entries, {"text": f"I can{apostrophe}t continue"}) == ":continue"
+    assert _top_trigger(entries, {"text": f"can{apostrophe}t decide"}) == ":project-decision-helper"
+    assert _top_trigger(entries, {"text": "what do I need to decide"}) == ":tldr"
+
+
 def test_ambiguous_searches_surface_both_the_short_and_specific_intent():
     from espansr.core.recommend import RecommendationQuery, recommend
 

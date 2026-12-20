@@ -76,8 +76,11 @@ class Recommendation:
 
 
 def _tokenize(text: str, *, keep_stopwords: bool = False) -> List[str]:
-    # A detached contraction suffix would act as a one-letter prefix search.
-    words = re.sub(r"(?<=[a-z])['’](?:m|s|d|ve|re|ll)\b", "", (text or "").lower())
+    words = (text or "").lower()
+    if "'" in words or "’" in words:
+        # Keep negatives intact: splitting "can't" matches both "canary" and every t-word.
+        words = re.sub(r"n['’]t\b", "nt", words)
+        words = re.sub(r"(?<=[a-z])['’](?:m|s|d|ve|re|ll)\b", "", words)
     tokens = re.split(r"[^a-z0-9]+", words)
     return [t for t in tokens if t and (keep_stopwords or t not in _STOPWORDS)]
 
@@ -186,14 +189,14 @@ def recommend(
     recents: Sequence[str] = (),
     workflow_catalog: Optional[object] = None,  # Reserved; membership rides on entries
 ) -> List[Recommendation]:
-    """Put an explicit trigger first and rank other matches by positive score.
+    """Rank literal triggers first, then case-insensitive matches, then positive scores.
 
     Break ties by trigger and leave the input catalog intact.
     """
     entry_list = list(entries)
-    text = (query.text or "").strip().casefold()
-    exact_trigger = text if text.startswith(":") else None
-    query_tokens = _tokenize(text)
+    text = (query.text or "").strip()
+    folded = text.casefold()
+    query_tokens = _tokenize(folded)
     # Keep natural-language stopword filtering, but let "a" and "i" start a search.
     if not query_tokens:
         query_tokens = _tokenize(query.text, keep_stopwords=True)
@@ -215,8 +218,10 @@ def recommend(
         score += proximity_score
         reasons.extend(proximity_reasons)
 
-        if entry.trigger.casefold() == exact_trigger:
+        if text and entry.trigger == text:
             reasons.append("exact trigger")
+        elif text and entry.trigger.casefold() == folded:
+            reasons.append("case-insensitive trigger")
         elif score <= 0:
             continue
 
@@ -230,6 +235,11 @@ def recommend(
         results.append(Recommendation(entry=entry, score=score, reasons=tuple(reasons)))
 
     results.sort(
-        key=lambda r: (r.entry.trigger.casefold() != exact_trigger, -r.score, r.entry.trigger)
+        key=lambda r: (
+            r.entry.trigger != text,
+            r.entry.trigger.casefold() != folded,
+            -r.score,
+            r.entry.trigger,
+        )
     )
     return results

@@ -1718,7 +1718,8 @@ def test_bundled_adversary_review_template_contract():
     assert "PASS WITH FOLLOW-UPS when the worst finding is Major," in content
     assert "PASS when nothing exceeds Minor" in content
     assert "List any Minor findings even on PASS" in content
-    assert "VERDICT: <PASS | PASS WITH FOLLOW-UPS | FAIL>" in content
+    assert "opens with a verdict" in data["description"]
+    assert "ADVERSARY REVIEW\nVERDICT: <PASS | PASS WITH FOLLOW-UPS | FAIL>" in content
     assert "The verdict follows from the findings" in content
 
     # The output headings match the checkable contract, and the contract works.
@@ -2499,6 +2500,14 @@ def test_bundled_project_personal_growth_template_contract():
     assert data["trigger"] == ":project-personal-growth"
     assert data["category"] == "workflow"
     assert data["stage"] == "personal-growth-guide"
+    rules = content.split("## Update Rules", 1)[1]
+    progress, proposal = rules.split("2. When understanding shifts", 1)
+    assert "apply it directly" in progress
+    assert "status of steps or milestones in the active project's plan" in progress
+    assert "and the active project's plan or milestones" not in progress
+    assert "Get my confirmation before changing the plan, milestones, sequence" in proposal
+    assert "For progress updates in rule 1" in proposal
+    assert "litmus answers (recorded only after interactive confirmation)" in progress
     assert data["next_triggers"] == []
     assert data["replaces"] == []
 

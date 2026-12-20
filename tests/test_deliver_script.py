@@ -22,6 +22,9 @@ _spec.loader.exec_module(deliver)
 TEMPLATE = "templates/one_shot.json"
 MESSAGE = "feat: add a thing\n\nWhy it matters.\n\nCo-Authored-By: Someone <x@example.com>\n"
 CI_JOBS = ("ci (3.11)", "ci (3.12)", "ci (3.13)", "ci-windows", "ci-macos")
+CANDIDATE = "b" * 40
+BRANCH_REF = "refs/heads/agent/feat-a-thing"
+REFSPEC = f"{CANDIDATE}:{BRANCH_REF}"
 PASSING = json.dumps(
     [{"name": name, "bucket": "pass", "state": "SUCCESS"} for name in CI_JOBS]
     + [{"name": "automerge", "bucket": "skipping", "state": "SKIPPED"}]
@@ -52,6 +55,8 @@ class FakeRunner:
         return subprocess.CompletedProcess(argv, *self._default(key))
 
     def _default(self, key):
+        if key.startswith("git rev-parse --verify ") and key.endswith("^{commit}"):
+            return 0, CANDIDATE + "\n", ""
         if key == "git rev-parse --abbrev-ref HEAD":
             return 0, "main\n", ""
         if key.startswith("git status --porcelain"):
@@ -62,6 +67,7 @@ class FakeRunner:
             if not self.pr_created:
                 return 1, "", "no pull requests found"
             info = {"number": 7, "state": "OPEN", "url": "https://github.com/o/r/pull/7"}
+            info.update(headRefOid=CANDIDATE, baseRefName="main")
             return 0, json.dumps(info), ""
         if key.startswith("gh pr checks") and "--json" in key:
             return 0, PASSING, ""
@@ -142,11 +148,16 @@ def test_delivers_through_every_stage_in_order(
     push = ["git", "push"]
     if not ordinary_push:
         push.append("--force-with-lease")
-    push += ["-u", "origin", "agent/feat-a-thing"]
+    push += ["origin", REFSPEC]
     push_calls = [
         argv for argv in runner.calls if argv[:2] == ["git", "push"] and "--delete" not in argv
     ]
     assert push_calls == [push]
+    worktree = runner.calls[runner.index("worktree add --detach")]
+    assert worktree[-1] == CANDIDATE
+    assert runner.ran(f"--match-head-commit {CANDIDATE}")
+    assert runner.ran(f"--force-with-lease={BRANCH_REF}:{CANDIDATE} origin --delete {BRANCH_REF}")
+    assert runner.ran(f"git update-ref --no-deref -d {BRANCH_REF} {CANDIDATE}")
 
     order = [
         "git fetch --prune origin",
@@ -196,7 +207,7 @@ def test_reinstall_from_release_requires_github_merge_commit(live_dir, merge_com
 
 
 def test_ordinary_push_stops_on_non_fast_forward(live_dir, capsys):
-    push = ["git", "push", "-u", "origin", "agent/feat-a-thing"]
+    push = ["git", "push", "origin", REFSPEC]
     runner = FakeRunner(
         live_dir,
         overrides={" ".join(push): (1, "! [rejected] agent/feat-a-thing (non-fast-forward)")},
@@ -285,13 +296,14 @@ def test_stale_discovery_stops_before_running_the_suite(live_dir):
     assert runner.ran("git worktree remove --force")
 
 
-def test_failed_ci_stops_before_merge(live_dir):
-    failing = json.dumps([{"name": "ci-windows", "bucket": "fail"}])
+def test_failed_ci_stops_before_merge(live_dir, capsys):
+    failing = json.dumps([{"name": "ci-windows", "bucket": "fail", "state": "FAILURE"}])
     runner = FakeRunner(
         live_dir,
-        overrides={"--watch": (1, ""), "gh pr checks 7 --json": (0, failing)},
+        overrides={"--watch": (1, ""), "gh pr checks 7 --json": (1, failing)},
     )
     assert _delivery(runner).deliver() == deliver.EXIT_CI
+    assert "ci-windows FAILURE" in capsys.readouterr().out
     assert not runner.ran("gh pr merge")
     assert not runner.ran("espansr refresh")
 
@@ -325,6 +337,93 @@ def test_ci_waits_for_the_matrix_when_only_optional_checks_have_appeared(live_di
         runner.overrides.clear()
 
     assert _delivery(runner, sleep=register_jobs).deliver() == 0
+
+
+@pytest.mark.parametrize("when", ["first", "final"])
+@pytest.mark.parametrize(
+    ("status", "out", "err", "expected"),
+    [
+        (1, "", "HTTP 401 at https://u:TOKEN@example.org", "HTTP 401"),
+        (4, "", "gh auth login", "gh auth login"),
+        (0, "<html>", "", "invalid JSON"),
+        (0, '[{"name":"ci-windows"}]', "", "invalid check data"),
+        (0, "{}", "", "invalid check data"),
+        (None, "", "", "timed out"),
+    ],
+)
+def test_broken_ci_queries_fail_at_stage_five(live_dir, capsys, when, status, out, err, expected):
+    runner = FakeRunner(live_dir)
+
+    def broken(argv, **kwargs):
+        if argv[1:3] == ["pr", "checks"] and "--json" in argv:
+            assert 0 < kwargs["timeout"] <= 60
+            if when == "first" or runner.ran("--watch"):
+                if status is None:
+                    raise subprocess.TimeoutExpired(argv, kwargs["timeout"])
+                return subprocess.CompletedProcess(argv, status, out, err)
+        return runner(argv, **kwargs)
+
+    delivery = _delivery(broken, sleep=lambda _: pytest.fail("command errors are not pending"))
+    assert delivery.deliver() == deliver.EXIT_CI
+    report = capsys.readouterr().out
+    assert expected in report and "TOKEN" not in report
+    assert not runner.ran("gh pr merge")
+
+
+def test_no_checks_then_pending_then_success(live_dir):
+    runner = FakeRunner(live_dir)
+    pending = json.loads(PASSING)
+    pending[0].update(bucket="pending", state="IN_PROGRESS")
+    replies = iter(
+        [(1, "", "no checks reported on the 'test' branch"), (8, json.dumps(pending), "")]
+    )
+    delays = []
+
+    def registering(argv, **kwargs):
+        if argv[1:3] == ["pr", "checks"] and "--json" in argv and not runner.ran("--watch"):
+            return subprocess.CompletedProcess(argv, *next(replies))
+        return runner(argv, **kwargs)
+
+    assert _delivery(registering, sleep=delays.append).deliver() == 0
+    assert delays == [15]
+    assert runner.ran("gh pr merge")
+
+
+def test_local_commit_during_checks_stops_publication(live_dir):
+    runner = FakeRunner(live_dir, overrides={f"rev-parse --verify {BRANCH_REF}": (0, "c" * 40)})
+    assert _delivery(runner).deliver() == deliver.EXIT_PUBLISH
+    assert not runner.ran("git push")
+
+
+@pytest.mark.parametrize("when", ["before", "during"])
+def test_pr_head_changed_before_or_during_ci_stops_merge(live_dir, when):
+    runner = FakeRunner(live_dir)
+
+    def moved(argv, **kwargs):
+        response = runner(argv, **kwargs)
+        if argv[1:4] == ["pr", "view", "7"] and (when == "before" or runner.ran("--watch")):
+            response.stdout = json.dumps(dict(json.loads(response.stdout), headRefOid="c" * 40))
+        return response
+
+    assert _delivery(moved).deliver() == deliver.EXIT_CI
+    assert runner.ran("--watch") == (when == "during")
+    assert not runner.ran("gh pr merge")
+    assert not runner.ran("espansr refresh")
+
+
+def test_pr_query_failure_does_not_create_a_second_pr(live_dir):
+    runner = FakeRunner(live_dir, overrides={"gh pr view": (0, "not json")})
+    assert _delivery(runner).deliver() == deliver.EXIT_PUBLISH
+    assert not runner.ran("gh pr create")
+    assert not runner.ran("gh pr merge")
+
+
+def test_late_branch_update_rejected_by_gh_stops_cleanup(live_dir):
+    runner = FakeRunner(live_dir, overrides={f"--match-head-commit {CANDIDATE}": (1, "changed")})
+    assert _delivery(runner).deliver() == deliver.EXIT_MERGE
+    assert not runner.ran("--delete")
+    assert not runner.ran("update-ref")
+    assert not runner.ran("espansr refresh")
 
 
 def test_verify_requires_espanso_running_independently_on_windows(live_dir):
@@ -625,6 +724,41 @@ def _real_delivery(repo: Path):
         paths=["templates/shared.json"],
         runner=in_repo,
     )
+
+
+@pytest.mark.parametrize("moved", [False, True])
+def test_cleanup_only_deletes_the_tested_revision(checkout, moved):
+    """Real Git, including a remote update after the simulated squash merge."""
+    repo, other = checkout
+    run = _real_delivery(repo)
+    run.preflight()
+    branch = run.branch
+    _git(repo, "push", "origin", branch)
+    _git(other, "fetch", "origin", branch)
+    _git(other, "merge", "--squash", "FETCH_HEAD")
+    _commit_all(other, "feat: shared v2 (#7)")
+    _git(other, "push", "origin", "main")
+    if moved:
+        (repo / "other.txt").write_text("somebody else's change\n", encoding="utf-8")
+        later = _commit_all(repo, "wip: concurrent work")
+        _git(repo, "push", "origin", branch)
+    real = run.runner
+
+    def merged(argv, **kwargs):
+        if argv[:3] == ["gh", "pr", "merge"]:
+            return subprocess.CompletedProcess(argv, 0)
+        return real(argv, **kwargs)
+
+    run.pr_number = 7
+    run.runner = merged
+    run.merge()
+    remote = _git(repo, "ls-remote", "--heads", "origin", f"refs/heads/{branch}")
+    if moved:
+        assert _git(repo, "rev-parse", branch) == later
+        assert remote.split()[0] == later
+    else:
+        assert _git(repo, "branch", "--list", branch) == ""
+        assert remote == ""
 
 
 def _dirty_foreign(repo: Path, shape: str) -> None:

@@ -8,6 +8,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Personal Growth records progress on existing steps directly and confirms
+  changes to plans. Morning and Night distinguish approved text from suggestions.
+  Meeting sync holds both agenda and invite edits when either is unwritable.
+- Search prioritizes exact custom triggers and handles negative contractions.
+  Quick help and popup cues cover hypothetical summaries and verdict placement.
+  Text cleanup preserves useful and explicitly requested formatting.
+- Delivery pins the tested commit through merge, bounds GitHub check queries
+  and reports authentication and response errors separately from missing jobs.
 - Reviews distinguish minor issues, unverified requirements and blocking
   failures. HTML guides present findings as references and track only real
   procedures. Clarification, writing and planning prompts preserve supplied
