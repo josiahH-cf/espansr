@@ -6,23 +6,4 @@ project_doc_fallback_filenames = ["CLAUDE.md"]
 # Max bytes from instruction files. Default 32768; raised for larger projects.
 project_doc_max_bytes = 65536
 
-# Sandbox: workspace-write allows edits within the project directory.
-sandbox_mode = "workspace-write"
-
-# Approval: on-request pauses before commands for interactive use.
-approval_policy = "on-request"
-
-# Model: uncomment to override default.
-# model = "gpt-5.3-codex"
-
-[sandbox_workspace_write]
-# Enable network for package installs. Set false if dependencies are vendored.
-network_access = true
-
-# File exclusion patterns — files Codex should not modify.
-# These complement .aiignore and provide Codex-specific enforcement.
-exclude_patterns = [
-  ".env*",
-  "*.pem",
-  "*.key",
-]
+# Inherit permissions and approvals from the host. AGENTS.md covers unattended delivery.

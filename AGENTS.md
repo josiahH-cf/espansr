@@ -49,8 +49,8 @@ Routine work in this repository only needs clear scope, focused edits, normal te
 Running `:template-builder`, or any request to add or change a prompt note, follows one repeatable loop in this repository, whichever model or client runs it:
 
 1. **Ask.** When no change is named yet, ask what to change and wait.
-2. **Clarify.** Inspect the current notes, the git state, and any existing command or note that already covers the idea. If material choices remain, ask one consolidated batch of questions with a recommended answer for each. Look up missing facts first. When the request already settles the choices and delivery stage, proceed without asking for confirmation. Answers may be dictated, partial, or out of order.
-3. **Go.** "Go", "do it", or "approve" authorizes everything below without further questions or approval rounds. "Draft only" or "plan only" stops at that stage.
+2. **Resolve the idea.** Inspect the current notes, git state and any existing command that already covers the idea. Follow direct instructions and use the best available evidence for unspecified details. Look up missing facts first. Only if a consequential choice cannot reasonably be inferred, ask one consolidated batch of questions with a recommended answer for each. Answers may be dictated, partial, or out of order.
+3. **Deliver by default.** An actionable template idea or edit request authorizes the full loop. Unless the user limits the stage, proceed without asking for confirmation or waiting for a separate "go". "Go", "do it", or "approve" authorizes everything below without further questions or approval rounds. Honor a narrower request such as "draft only", "plan only" or "edit locally". If an existing note fully covers the idea, show how to use it and skip an empty delivery.
 4. **Implement.** Write the template JSON, register it in `espansr/core/discovery.py`, run `python scripts/sync_discovery.py`, add a command group and cue when one fits, and add a docs paragraph, an Unreleased `CHANGELOG.md` entry, and a contract test.
 5. **Deliver with one command**, never step by step:
 
@@ -64,7 +64,7 @@ Running `:template-builder`, or any request to add or change a prompt note, foll
 
 House rules for this loop:
 
-- Present plans and review findings as numbered items; the user approves by number, for example "approve: 1, 4".
+- Number plans and review findings so the user can select a subset, for example "approve: 1, 4". No numbered approval is required for a template request.
 - This repository is public. Personal notes keep their structure and standing rules but never actual values such as amounts, account digits, dates, or private names.
 - Other sessions may edit this checkout. Never revert, stash, or commit changes you did not make; the path list keeps them out of your delivery, and when the branch must catch up with `origin/main` while such changes are uncommitted, preflight stops before committing instead of stashing them. When local edits overlap your work or prevent a clean update, start from an isolated checkout of current `origin/main` with its own `.venv` and dev dependencies. Keep that checkout available if you use `--install-from-release` to reinstall the exact merge.
 - Use prompts the user supplies verbatim, and flag stale passages instead of editing them.
@@ -76,7 +76,7 @@ Running the loop unattended:
 
 - `gh` must be authenticated with push access to the repository.
 - Claude Code: `.claude/settings.json` allows the commands the loop needs; see `CLAUDE.md` for its delivery rules.
-- Codex: delivery writes outside the repository (the installed templates and the Espanso configuration) and needs the network, so run it with full access and no approval prompts, for example `codex -s danger-full-access -a never`, or use `codex exec -s danger-full-access "<request>"` for non-interactive one-shot runs.
+- Codex inherits the host's permissions and approval policy. Delivery needs GitHub access and writes outside the repository to the installed templates and Espanso configuration. For a trusted maintainer checkout, `codex -s danger-full-access -a never` or `codex -s danger-full-access -a never exec "<request>"` runs with unrestricted access and no approval prompts. Keep these settings local to the maintainer. If credentials or a host restriction prevent delivery, report the blocked step and preserve the candidate for resumption.
 
 ## Branches
 

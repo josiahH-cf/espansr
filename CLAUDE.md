@@ -31,7 +31,7 @@ Use normal task-by-task maintenance; no separate project-state machine or automa
 
 ## Unattended Delivery
 
-- The user durably authorizes the `AGENTS.md` Template Delivery Loop in this repository. After "go", run `python scripts/deliver.py ...` without asking, including its wait for CI, its merge, and its reinstall.
+- Follow the `AGENTS.md` Template Delivery Loop. An actionable template request is enough to run `python scripts/deliver.py ...` without asking, including its wait for CI, its merge, and its reinstall. Honor any narrower stage the user requests.
 - Run it with `run_in_background` so the session resumes when it exits, then report its `DELIVERY SUMMARY` or its stop reason. This replaces waiting for the user to say "merge".
 - `deliver.py` is the only wait for CI: do not also poll checks, schedule wakeups, or turn on auto-merge.
 

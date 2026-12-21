@@ -2949,8 +2949,16 @@ def test_bundled_template_builder_template_contract():
         # Delivery uses the project's own route and proves installed parity.
         "use the project's established commit, push, and merge route and its existing "
         "install or update operation",
-        # The loop asks for the change, and a go-ahead runs the project's own stage unattended.
+        # In Espansr, the idea starts delivery. Other projects define their own signal.
         "If no command idea or change has been given yet, ask for it and wait.",
+        "Follow direct instructions and make a best effort",
+        "only when a consequential choice cannot reasonably be inferred",
+        "In the Espansr repository, an actionable template idea or edit request starts "
+        "the full delivery loop without a separate approval.",
+        "Honor a narrower request first, including plan only, draft only, or local edits only.",
+        "check locally, push the branch, wait for required CI, merge, reinstall the merged "
+        "version and verify it.",
+        "show how to use it and skip an empty delivery.",
         "When the project's instructions define a delivery loop, delivery command, or "
         "go-ahead word, follow them exactly",
         'a go-ahead such as "go" authorizes the stage the project defines for it: carry that '

@@ -751,9 +751,14 @@ Create templates with the GUI **New** and **Save** actions, by importing a JSON
 file with `espansr import`, or by adding a JSON file that follows the schema
 above to the live template directory.
 
-`:template-builder` checks existing commands, recommends an answer for each
-open choice, and identifies where to verify missing facts. It follows your
-requested delivery stage. Check saved files with `espansr validate`.
+`:template-builder` checks existing commands, follows direct instructions
+and fills in reasonable details from the project. In the Espansr repository,
+an actionable idea starts delivery without a separate approval. The delivery
+script checks the change locally, pushes a branch, waits for all required CI
+checks, merges, reinstalls from the merged version and verifies the result.
+Ask for a plan, a draft or a local edit to stop at that stage. If the note
+already exists, the builder shows how to use it. Check saved files with
+`espansr validate`.
 
 When you add or rename a bundled prompt note, register it once in
 `espansr/core/discovery.py` and run `python scripts/sync_discovery.py`. That
