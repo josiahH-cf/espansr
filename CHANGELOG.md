@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The README now shows how to find `:revise` in `:coms` and paste the
+  full prompt above a draft email.
+
 - Template Builder now carries an actionable Espansr request through checks,
   merge, reinstall and verification without a separate go-ahead. Explicit
   limits still apply. Codex inherits the maintainer's permission settings.
