@@ -967,17 +967,38 @@ _NOT_WORD_RE = re.compile(r"\bnot\b", re.IGNORECASE)
 # Leave the WSL UNC directory before running a Windows command. The batch
 # launcher can return empty status output. Prefer its sibling daemon, as on
 # native Windows, and pipe the output so PowerShell waits for the GUI executable.
-_WSL_STATUS_ARGV = [
-    "powershell.exe",
-    "-NoProfile",
-    "-NonInteractive",
-    "-Command",
+_WSL_POWERSHELL = ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command"]
+_WSL_RESOLVE = (
     "cd C:/; "
     "$exe = (Get-Command espanso -CommandType Application -ErrorAction Stop "
     "| Select-Object -First 1).Source; "
     "$daemon = Join-Path (Split-Path -LiteralPath $exe) 'espansod.exe'; "
     "if (Test-Path -LiteralPath $daemon -PathType Leaf) { $exe = $daemon }; "
-    "& $exe status | Write-Output; exit $LASTEXITCODE",
+)
+_WSL_STATUS_ARGV = [
+    *_WSL_POWERSHELL,
+    _WSL_RESOLVE + "& $exe status | Write-Output; exit $LASTEXITCODE",
+]
+
+# Both Windows and WSL need the daemon to outlive the launching process group.
+# Prepare WMI before stopping a working service. Only a successful launch can
+# proceed to the independent status poll.
+_WMI_STARTUP = (
+    "$si = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly "
+    "-Property @{ ShowWindow = [uint16]0 } -ErrorAction Stop; "
+)
+_WMI_LAUNCH = (
+    "$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create "
+    "-Arguments @{ CommandLine = $commandLine; ProcessStartupInformation = $si } "
+    "-ErrorAction Stop; "
+    "if ($null -eq $r.ReturnValue) { exit 1 }; exit [int]$r.ReturnValue"
+)
+_WSL_RESTART_ARGV = [
+    *_WSL_POWERSHELL,
+    _WSL_RESOLVE + _WMI_STARTUP + "$commandLine = [char]34 + $exe + [char]34 + ' service start'; "
+    "if ([IO.Path]::GetExtension($exe) -in '.cmd', '.bat') { "
+    "$commandLine = 'cmd.exe /d /s /c ' + [char]34 + $commandLine + [char]34 }; "
+    "& $exe service stop | Out-Null; " + _WMI_LAUNCH,
 ]
 
 
@@ -1053,25 +1074,15 @@ def _wait_for_espanso_running(
 def _restart_espanso_wsl2() -> bool:
     """Restart the Windows-side Espanso from WSL2 and verify it came back up."""
     try:
-        _run_detached(
-            ["powershell.exe", "-NoProfile", "-Command", "cd C:/; espanso service stop"],
-            timeout=10,
-        )
-        result = _run_detached(
-            [
-                "powershell.exe",
-                "-NoProfile",
-                "-Command",
-                "cd C:/; Start-Process espanso -ArgumentList 'service','start' -WindowStyle Hidden",
-            ],
-            timeout=10,
-        )
+        result = _run_detached(_WSL_RESTART_ARGV, timeout=30)
         if result.returncode == 0 and _wait_for_espanso_running(_WSL_STATUS_ARGV):
             print("Espanso restarted successfully.")
             return True
     except (OSError, subprocess.SubprocessError):
         pass
-    print("Note: Run 'espanso restart' from Windows PowerShell to reload triggers.")
+    print(
+        "Espanso restart failed. Run 'espanso restart' from Windows PowerShell to reload triggers."
+    )
     return False
 
 
@@ -1117,13 +1128,7 @@ def _windows_wmi_start_script(exe: str) -> str:
     if exe.lower().endswith((".cmd", ".bat")):
         command_line = f"cmd.exe /c {command_line}"
     literal = command_line.replace("'", "''")
-    return (
-        "$si = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly "
-        "-Property @{ ShowWindow = [uint16]0 }; "
-        "$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create "
-        f"-Arguments @{{ CommandLine = '{literal}'; ProcessStartupInformation = $si }}; "
-        "exit [int]$r.ReturnValue"
-    )
+    return _WMI_STARTUP + f"$commandLine = '{literal}'; " + _WMI_LAUNCH
 
 
 def _restart_espanso_outside_job_windows(exe: str) -> bool:
@@ -1222,22 +1227,20 @@ def restart_espanso() -> bool:
         returns False silently only when no Espanso executable is available.
     """
     if is_wsl2():
-        restart_argv = ["powershell.exe", "-NoProfile", "-Command", "cd C:/; espanso restart"]
-        status_argv = _WSL_STATUS_ARGV
-        hint = "run 'espanso restart' from Windows PowerShell"
-    else:
-        exe = _find_espanso_executable()
-        if not exe:
-            return False
-        restart_argv = [exe, "restart"]
-        status_argv = [exe, "status"]
-        hint = "run 'espanso restart' manually"
-        if (
-            is_windows()
-            and _restart_espanso_outside_job_windows(exe)
-            and _wait_for_espanso_running(status_argv, attempts=10)
-        ):
-            return True
+        return _restart_espanso_wsl2()
+
+    exe = _find_espanso_executable()
+    if not exe:
+        return False
+    restart_argv = [exe, "restart"]
+    status_argv = [exe, "status"]
+    hint = "run 'espanso restart' manually"
+    if (
+        is_windows()
+        and _restart_espanso_outside_job_windows(exe)
+        and _wait_for_espanso_running(status_argv, attempts=10)
+    ):
+        return True
 
     try:
         result = _run_detached(restart_argv, timeout=20)
