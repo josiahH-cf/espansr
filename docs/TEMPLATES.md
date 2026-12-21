@@ -799,7 +799,8 @@ After that, run one command to pull the latest templates and refresh Espanso:
 espansr pull
 ```
 
-The GUI also provides **Pull Template Remote** for the same pull-and-refresh workflow.
+The GUI shows **Pull Template Remote** when this remote is configured.
+**Sync** still pulls the official starters from GitHub.
 It reports when templates changed, when they are already up to date, when the
 remote cannot be reached, or when a conflict needs manual Git resolution. This
 pull path uses the platform-specific template store listed above and the

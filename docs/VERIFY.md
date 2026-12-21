@@ -226,9 +226,10 @@ fails with a clear config-path error.
 espansr gui
 ```
 
-Expected: the window opens with template browsing, editing, previews, variables,
-import, remote pull, and publishing available. Check that selecting a bundled
-template populates the editor and that Publish reports a status message.
+The window should offer template browsing, editing, previews, variables,
+import, Sync and Publish. Check that **Pull Template Remote** appears only
+when a separate legacy remote is configured. Selecting a bundled template
+should populate the editor and Publish should report its result.
 
 When Espanso is installed and running, also verify these triggers in any app
 where Espanso expands text:

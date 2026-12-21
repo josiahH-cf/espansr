@@ -84,7 +84,8 @@ a preserved copy that differs from its bundled version as installed
 ### `espansr pull`
 
 Pull from a separately configured legacy template remote, then refresh Espanso
-output. The GUI's **Pull Template Remote** is the same explicit operation.
+output. The GUI shows **Pull Template Remote** only when this remote is
+configured. The separate **Sync** button always uses official starters.
 
 ```bash
 espansr remote set git@github.com:USER/REPO.git
@@ -541,7 +542,8 @@ the full editor. This is the same popup launched by the generated `:coms`
 Espanso trigger.
 
 The full GUI includes template browsing, editing, variable editing, previews,
-import, remote pull, and publishing. `Ctrl+S` publishes, `Ctrl+N` creates a new
+import, Sync and publishing. Configuring a legacy template remote also shows
+**Pull Template Remote**. `Ctrl+S` publishes, `Ctrl+N` creates a new
 template, `Ctrl+I` imports, `Ctrl+F` searches, and `Delete` starts the
 delete-with-undo flow. `Ctrl+Shift+W` (or the "Show Workflows" toolbar
 button) opens the workflow diagram panel: the bundled process graphs drawn

@@ -6,6 +6,7 @@ user state, never require a current step, and never execute anything.
 """
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -206,6 +207,28 @@ def test_invalid_manifest_is_excluded_but_reported(tmp_path):
 
 
 # ── ARCH-03: single authoritative topology source ────────────────────────────
+
+
+def test_process_guide_workflow_example_validates():
+    from espansr.core.workflows import validate_manifest_data
+
+    guide = (ROOT / "docs" / "PROCESS.md").read_text(encoding="utf-8")
+    examples = re.findall(r"```json\n(.*?)\n```", guide, re.DOTALL)
+    manifests = [json.loads(example) for example in examples if '"workflow_schema"' in example]
+    assert manifests, "Missing workflow example in the process guide"
+    for manifest in manifests:
+        assert validate_manifest_data(manifest) == []
+
+
+def test_process_guide_lists_the_bundled_workflows():
+    from espansr.core.workflows import load_workflow_catalog
+
+    guide = (ROOT / "docs" / "PROCESS.md").read_text(encoding="utf-8")
+    section = guide.split("## Workflow manifests", 1)[1].split("### Diagrams", 1)[0]
+    listed = set(re.findall(r"^- \*\*`([^`]+)`\*\*", section, re.MULTILINE))
+    catalog = load_workflow_catalog([BUNDLED_WORKFLOWS_DIR])
+    assert not catalog.errors
+    assert listed == {workflow.id for workflow in catalog.workflows}
 
 
 def test_bundled_templates_do_not_duplicate_workflow_topology():

@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Corrected the workflow example and documented all four shipped workflows.
+  The guides distinguish official Sync from legacy remotes and explain
+  clipboard updates, private templates and explicit starter adoption.
+
 - Personal Growth records progress on existing steps directly and confirms
   changes to plans. Morning and Night distinguish approved text from suggestions.
   Meeting sync holds both agenda and invite edits when either is unwritable.

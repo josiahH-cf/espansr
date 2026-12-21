@@ -117,9 +117,12 @@ is re-evaluated per read, never stored as a permanent availability receipt.
 ## Publication and failure
 
 The managed update path qualifies the proposed installed definitions, including
-preserved starters, before promoting replacements. It never replaces a starter
-listed in `preserved-starters.json`: that copy stays installed, and the update
-reports the bundled version it skipped. Bundled sync also projects
+preserved starters, before promoting replacements. Automatic updates skip
+starters listed in `preserved-starters.json` and report the available update.
+An explicit `espansr starters --adopt FILE` backs up the previous version
+and installs the selected starter. Its name stays on the preservation list.
+Local-only copies cannot be adopted. Run `espansr publish` after adoption to
+update the live Espanso matches. Bundled sync also projects
 source workflow files and preserves overwritten raw topology under
 `_versions/wf/`. Backups use short digest names for Windows path limits and
 compare existing bytes before reuse.

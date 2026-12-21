@@ -66,17 +66,21 @@ espansr/                    Main Python package
 ├── core/
 │   ├── atomic.py           Crash-safe file replacement helpers
 │   ├── capabilities.py     Capability identity and artifact-type helpers
+│   ├── capability_catalog.py  Capability publication and verification
+│   ├── catalog_update.py    Apply validated starter and workflow changes
 │   ├── cli_color.py        ANSI color helpers for CLI output
 │   ├── command_catalog.py  Shared trigger catalog for the commands popup
+│   ├── command_groups.py   Popup groups and command descriptions
 │   ├── completions.py      Shell completion script generators
 │   ├── config.py           Configuration management
 │   ├── discovery.py        Single source for the :espansr quick help and docs note list
-│   ├── install_meta.py     Install metadata recording (used by refresh and sync)
+│   ├── install_meta.py     Recorded installation and checkout for refresh
 │   ├── output_contract.py  Structural output contracts for model-generated responses
 │   ├── packets.py          Handoff packets: explicit, user-controlled context transport
 │   ├── platform.py         Platform detection, per-platform paths, command shim
 │   ├── recommend.py        Deterministic, local capability recommendations
-│   ├── remote.py           Git-backed remote template sync
+│   ├── remote.py           Optional legacy template remote
+│   ├── shared_sync.py      Pull official starters and protect local edits
 │   ├── templates.py        Template management, version history, bundled reconciliation
 │   └── workflows.py        Workflow manifests: the home for process topology
 ├── integrations/
@@ -93,6 +97,7 @@ espansr/                    Main Python package
     ├── variable_editor.py  Inline variable editor widget
     └── workflow_diagram.py Workflow diagrams for :coms and the editor window
 scripts/
+├── deliver.py              Check, publish, merge and reinstall a tested revision
 ├── sync_discovery.py       Regenerate the :espansr quick help and docs note list
 └── verify_prompt_receiver.py  Maintainer-only isolated receiving-model sample and verdicts
 templates/                  Bundled starter templates (prompt notes)
