@@ -123,7 +123,7 @@ def _mock_restart_espanso():
     """
     with (
         patch("espansr.integrations.espanso.restart_espanso", return_value=True),
-        patch("espansr.integrations.espanso._restart_espanso_wsl2", return_value=None),
+        patch("espansr.integrations.espanso._restart_espanso_wsl2", return_value=True),
         patch("espansr.integrations.espanso.espanso_job_membership", return_value=None),
     ):
         yield

@@ -4,8 +4,10 @@ and ``_restart_espanso_wsl2``)."""
 
 import base64
 import os
+import shutil
 import subprocess
 import sys
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -32,7 +34,7 @@ def _runner(restart_rc=0, status_outputs=("espanso is running\n",), status_rc=No
     def fake_run(argv, **kwargs):
         calls.append(list(argv))
         command = " ".join(str(part) for part in argv)
-        if "restart" in command and "status" not in command:
+        if argv == espanso._WSL_RESTART_ARGV or ("restart" in command and "status" not in command):
             return _cp(argv, restart_rc, stderr="boom" if restart_rc else "")
         output = remaining.pop(0) if len(remaining) > 1 else remaining[0]
         rc = status_rc
@@ -148,14 +150,81 @@ def test_restart_wsl2_uses_noprofile_and_verifies_status():
     with (
         patch.object(espanso, "is_wsl2", return_value=True),
         patch.object(espanso, "is_windows", return_value=False),
+        patch.object(espanso, "_restart_espanso_wsl2", _real_restart_espanso_wsl2),
         patch.object(espanso.subprocess, "run", side_effect=fake_run),
         patch("time.sleep"),
     ):
         assert _real_restart_espanso() is True
 
-    assert calls[0][:2] == ["powershell.exe", "-NoProfile"]
-    assert "espanso restart" in calls[0][-1]
+    assert calls[0][:3] == ["powershell.exe", "-NoProfile", "-NonInteractive"]
+    script = calls[0][-1]
+    assert (
+        script.index("New-CimInstance")
+        < script.index("service stop")
+        < script.index("Invoke-CimMethod -ClassName Win32_Process -MethodName Create")
+    )
+    assert "ShowWindow = [uint16]0" in script
+    assert "service start" in script
     assert calls[1] == espanso._WSL_STATUS_ARGV
+
+
+@pytest.fixture
+def host_install(tmp_path, monkeypatch):
+    """Keep service commands from falling through to a real installation on PATH."""
+    install = tmp_path / "Owner's Espanso [test]"
+    install.mkdir()
+    powershell_dir = Path(shutil.which("powershell.exe")).parent
+    monkeypatch.setenv("PATH", os.pathsep.join([str(install), str(powershell_dir)]))
+    monkeypatch.setenv("PATHEXT", ".EXE;.CMD")
+    return install
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Run the WSL host command on Windows")
+def test_wsl_status_prefers_sibling_daemon_and_preserves_launcher_exit(host_install):
+    """Exercise the real PowerShell command without starting or stopping a service."""
+    install = host_install
+    (install / "espanso.cmd").write_text("@echo launcher %1\n@exit /b 7\n", encoding="ascii")
+
+    # A standalone launcher is still usable, and its failure must reach the caller.
+    result = espanso._run_quiet(espanso._WSL_STATUS_ARGV, timeout=15)
+    assert result.stdout.strip() == "launcher status"
+    assert result.returncode == 7
+
+    # where.exe reports the path of its argument, proving the sibling received "status".
+    marker = install / "status.cmd"
+    marker.touch()
+    system = Path(os.environ["SystemRoot"]) / "System32"
+    shutil.copyfile(system / "where.exe", install / "espansod.exe")
+    result = espanso._run_quiet(espanso._WSL_STATUS_ARGV, timeout=15)
+    assert result.returncode == 0
+    assert str(marker).lower() in result.stdout.lower()
+
+
+@pytest.mark.parametrize("output,code", [("", 0), ("espanso is running", 1)])
+def test_wsl_status_requires_positive_output_and_success(output, code):
+    fake_run, _ = _runner(status_outputs=(output,), status_rc=code)
+    with patch.object(espanso.subprocess, "run", side_effect=fake_run):
+        assert not espanso._wait_for_espanso_running(espanso._WSL_STATUS_ARGV, attempts=1)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Run the WSL host command on Windows")
+@pytest.mark.parametrize("result, expected", [("0", 0), ("5", 5), ("$null", 1)])
+def test_wsl_launch_passes_a_quoted_command_and_checks_wmi(host_install, result, expected):
+    """Use a disposable batch launcher and intercept WMI before it creates a process."""
+    install = host_install
+    launcher = install / "espanso.cmd"
+    launcher.write_text('@echo %*>"%~dp0called.txt"\n', encoding="ascii")
+    intercept = (
+        "function Invoke-CimMethod { param($ClassName, $MethodName, $Arguments, $ErrorAction) "
+        "Write-Host $Arguments.CommandLine; "
+        "Write-Host $Arguments.ProcessStartupInformation.ShowWindow; "
+        f"return @{{ ReturnValue = {result} }} }}; "
+    )
+    *args, script = espanso._WSL_RESTART_ARGV
+    proc = espanso._run_quiet([*args, intercept + script], timeout=15)
+    assert (install / "called.txt").read_text().strip() == "service stop"
+    assert proc.stdout.splitlines() == [f'cmd.exe /d /s /c ""{launcher}" service start"', "0"]
+    assert proc.returncode == expected
 
 
 def test_restart_wsl2_reports_failure(capsys):
@@ -163,10 +232,12 @@ def test_restart_wsl2_reports_failure(capsys):
     with (
         patch.object(espanso, "is_wsl2", return_value=True),
         patch.object(espanso, "is_windows", return_value=False),
+        patch.object(espanso, "_restart_espanso_wsl2", _real_restart_espanso_wsl2),
         patch.object(espanso.subprocess, "run", side_effect=fake_run),
         patch("time.sleep"),
     ):
         assert _real_restart_espanso() is False
+    assert calls == [espanso._WSL_RESTART_ARGV]
     assert "Windows PowerShell" in capsys.readouterr().out
 
 
@@ -174,6 +245,7 @@ def test_restart_handles_subprocess_errors(capsys):
     with (
         patch.object(espanso, "is_wsl2", return_value=True),
         patch.object(espanso, "is_windows", return_value=False),
+        patch.object(espanso, "_restart_espanso_wsl2", _real_restart_espanso_wsl2),
         patch.object(
             espanso.subprocess, "run", side_effect=subprocess.TimeoutExpired("powershell.exe", 20)
         ),
@@ -189,7 +261,7 @@ def test_restart_espanso_wsl2_helper_reports_success_only_when_running(capsys):
         patch.object(espanso.subprocess, "run", side_effect=fake_run),
         patch("time.sleep"),
     ):
-        _real_restart_espanso_wsl2()
+        assert _real_restart_espanso_wsl2() is True
     assert "Espanso restarted successfully." in capsys.readouterr().out
     assert all(call[1] == "-NoProfile" for call in calls)
     assert calls[-1] == espanso._WSL_STATUS_ARGV
@@ -202,7 +274,7 @@ def test_restart_espanso_wsl2_helper_prints_note_when_not_running(capsys):
         patch.object(espanso.subprocess, "run", side_effect=fake_run),
         patch("time.sleep"),
     ):
-        _real_restart_espanso_wsl2()
+        assert _real_restart_espanso_wsl2() is False
     out = capsys.readouterr().out
     assert "restarted successfully" not in out
     assert "Run 'espanso restart' from Windows PowerShell" in out
@@ -253,11 +325,10 @@ def test_wsl2_service_commands_do_not_inherit_pipes():
     ):
         _real_restart_espanso_wsl2()
 
-    for argv, kwargs in seen[:2]:
-        assert "service" in " ".join(argv)
-        for handle in ("stdin", "stdout", "stderr"):
-            assert kwargs[handle] is subprocess.DEVNULL, (argv, handle)
-    assert seen[2][1].get("capture_output") is True
+    assert [argv for argv, _ in seen] == [espanso._WSL_RESTART_ARGV, espanso._WSL_STATUS_ARGV]
+    for handle in ("stdin", "stdout", "stderr"):
+        assert seen[0][1][handle] is subprocess.DEVNULL, handle
+    assert seen[1][1].get("capture_output") is True
 
 
 # ── Native Windows: the daemon is started outside the caller's job object ─────

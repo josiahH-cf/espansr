@@ -243,9 +243,14 @@ def test_setup_bootstraps_real_bundled_templates(tmp_path):
     assert ":verify" in triggers
 
 
-def test_setup_with_espanso_config(tmp_path):
+@pytest.mark.parametrize("force_wsl2", [False, True], ids=["host", "wsl2"])
+def test_setup_with_espanso_config(tmp_path, monkeypatch, force_wsl2):
     """cmd_setup calls cleanup, launcher, and sync when Espanso config is found."""
     from espansr.__main__ import cmd_setup
+
+    # Exercise WSL's reload result on CI hosts that never identify as WSL.
+    if force_wsl2:
+        monkeypatch.setattr("espansr.integrations.espanso.is_wsl2", lambda: True)
 
     config_dir = tmp_path / "config" / "espansr"
     templates_dir = config_dir / "templates"
