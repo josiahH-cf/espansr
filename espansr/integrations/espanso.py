@@ -964,9 +964,21 @@ def _publish_live_templates(
 
 _NOT_WORD_RE = re.compile(r"\bnot\b", re.IGNORECASE)
 
-# `espanso status` run on the Windows host from inside WSL. `cd C:/` keeps
-# PowerShell off the UNC path of the WSL working directory.
-_WSL_STATUS_ARGV = ["powershell.exe", "-NoProfile", "-Command", "cd C:/; espanso status"]
+# Leave the WSL UNC directory before running a Windows command. The batch
+# launcher can return empty status output. Prefer its sibling daemon, as on
+# native Windows, and pipe the output so PowerShell waits for the GUI executable.
+_WSL_STATUS_ARGV = [
+    "powershell.exe",
+    "-NoProfile",
+    "-NonInteractive",
+    "-Command",
+    "cd C:/; "
+    "$exe = (Get-Command espanso -CommandType Application -ErrorAction Stop "
+    "| Select-Object -First 1).Source; "
+    "$daemon = Join-Path (Split-Path -LiteralPath $exe) 'espansod.exe'; "
+    "if (Test-Path -LiteralPath $daemon -PathType Leaf) { $exe = $daemon }; "
+    "& $exe status | Write-Output; exit $LASTEXITCODE",
+]
 
 
 def _output_reports_running(output: str) -> bool:

@@ -4,8 +4,10 @@ and ``_restart_espanso_wsl2``)."""
 
 import base64
 import os
+import shutil
 import subprocess
 import sys
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -158,6 +160,36 @@ def test_restart_wsl2_uses_noprofile_and_verifies_status():
     assert calls[1] == espanso._WSL_STATUS_ARGV
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Run the WSL host command on Windows")
+def test_wsl_status_prefers_sibling_daemon_and_preserves_launcher_exit(tmp_path, monkeypatch):
+    """Exercise the real PowerShell command without starting or stopping a service."""
+    install = tmp_path / "Custom Espanso [test]"
+    install.mkdir()
+    monkeypatch.setenv("PATH", str(install) + os.pathsep + os.environ["PATH"])
+    (install / "espanso.cmd").write_text("@echo launcher %1\n@exit /b 7\n", encoding="ascii")
+
+    # A standalone launcher is still usable, and its failure must reach the caller.
+    result = espanso._run_quiet(espanso._WSL_STATUS_ARGV, timeout=15)
+    assert result.stdout.strip() == "launcher status"
+    assert result.returncode == 7
+
+    # where.exe reports the path of its argument, proving the sibling received "status".
+    marker = install / "status.cmd"
+    marker.touch()
+    system = Path(os.environ["SystemRoot"]) / "System32"
+    shutil.copyfile(system / "where.exe", install / "espansod.exe")
+    result = espanso._run_quiet(espanso._WSL_STATUS_ARGV, timeout=15)
+    assert result.returncode == 0
+    assert str(marker).lower() in result.stdout.lower()
+
+
+@pytest.mark.parametrize("output,code", [("", 0), ("espanso is running", 1)])
+def test_wsl_status_requires_positive_output_and_success(output, code):
+    fake_run, _ = _runner(status_outputs=(output,), status_rc=code)
+    with patch.object(espanso.subprocess, "run", side_effect=fake_run):
+        assert not espanso._wait_for_espanso_running(espanso._WSL_STATUS_ARGV, attempts=1)
+
+
 def test_restart_wsl2_reports_failure(capsys):
     fake_run, calls = _runner(restart_rc=1)
     with (
@@ -189,7 +221,7 @@ def test_restart_espanso_wsl2_helper_reports_success_only_when_running(capsys):
         patch.object(espanso.subprocess, "run", side_effect=fake_run),
         patch("time.sleep"),
     ):
-        _real_restart_espanso_wsl2()
+        assert _real_restart_espanso_wsl2() is True
     assert "Espanso restarted successfully." in capsys.readouterr().out
     assert all(call[1] == "-NoProfile" for call in calls)
     assert calls[-1] == espanso._WSL_STATUS_ARGV
@@ -202,7 +234,7 @@ def test_restart_espanso_wsl2_helper_prints_note_when_not_running(capsys):
         patch.object(espanso.subprocess, "run", side_effect=fake_run),
         patch("time.sleep"),
     ):
-        _real_restart_espanso_wsl2()
+        assert _real_restart_espanso_wsl2() is False
     out = capsys.readouterr().out
     assert "restarted successfully" not in out
     assert "Run 'espanso restart' from Windows PowerShell" in out

@@ -264,6 +264,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- WSL2 now checks the Windows Espanso daemon directly when the launcher
+  hides its status output. This prevents a healthy restart from being
+  reported as a failure. Setup tests also simulate a successful WSL reload.
+
 - `scripts/deliver.py` prints a character the console cannot encode as `?`,
   the installer's output included. A script that ran its stages directly on a
   Windows console in cp1252 (no `PYTHONUTF8`) stopped with `UnicodeEncodeError`
