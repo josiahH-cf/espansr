@@ -99,31 +99,30 @@ pasting first (an app that pastes later than that pastes your copied text
 instead). Espanso restores text only; an image or file on the clipboard is
 replaced. `espansr doctor` shows the setting saved on this machine, and
 `espansr configure-remote-desktop --auto --restore-delay MS` tunes it (`0`
-keeps the prompt on the clipboard). The
-setting belongs to this workstation and survives Sync and reinstall; opening a
-window leaves existing settings alone. On Windows, a machine still on an
-earlier release's untouched settings (including the older 0.7-second
-workstation restore) gets today's restore at its next Sync or reinstall; on any
-other machine that never restores, `espansr doctor` names the command that
-turns it on. If Espanso cannot restart after a change, espansr says so instead
-of reporting the new timing as active. RustDesk's own clipboard sharing must
+keeps the prompt on the clipboard). Sync and opening a window leave clipboard
+settings alone. On Windows, the installer and
+`espansr configure-remote-desktop --auto` upgrade untouched older defaults,
+including the 0.7-second restore delay. They preserve settings you customized.
+If restore is disabled, `espansr doctor` shows how to turn it on. A failed
+restart means the new timing may not be active. RustDesk's own clipboard sharing must
 also be enabled for copying between hosts.
 
-Check **Local only** in the editor so espansr does not share a prompt. It
-still expands here and appears in `:coms`, but espansr never pushes it to a
-template remote, commits or pushes it during Sync, delivers it, or describes it
-in the capability catalog that connected tools read as context. When espansr
-cannot tell whether a template is local only (it cannot be read or parsed, or
-its `local_only` is not exactly true or false), push, Sync, and delivery stop
-and name the file instead of guessing. Import and version restore keep the
-setting, and neither a pull nor a starter update ever replaces a local-only
-copy. Local only controls what espansr shares: the prompt still sits in this
-machine's Espanso match file and passes through the clipboard when it expands,
-text you paste elsewhere and copies made with other Git tools are yours to
-share, and copies a remote or connected tool already received are not
-recalled. A program that reads the template folder itself is outside espansr:
-it sees every template there, Local only included, unless it applies the rule
-in docs/CAPABILITY_CATALOG.md itself. espansr cannot apply that rule for it.
+Check **Local only** to keep a prompt on this machine. It still expands here
+and appears in `:coms`. Espansr excludes it from legacy remote uploads,
+maintainer delivery and the capability catalog. Import and version restore
+keep the setting. Pull and starter updates protect the local copy.
+
+**Sync** only downloads official starters. It never uploads your templates.
+An unreadable installed template stops the update and keeps the previous
+matches. A readable template with an ambiguous `local_only` flag stays private
+while unrelated updates can proceed. The separate `espansr push` command stops
+before staging if it cannot determine privacy. Run `espansr validate` to check
+the flags before sharing.
+
+Local-only prompts still appear in the local Espanso match file and pass
+through the clipboard during expansion. The setting cannot recall copies
+already shared or control other programs that read the template folder.
+Those programs must apply the [privacy rules](docs/CAPABILITY_CATALOG.md#local-only-templates-for-consumers) themselves.
 Copy trigger, Copy prompt, and packet copying retry briefly when another
 application holds the Windows clipboard, without freezing the window. A newer
 copy replaces an older pending request; a persistent lock produces a retry hint.

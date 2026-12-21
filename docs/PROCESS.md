@@ -46,6 +46,9 @@ template conservatively clears the incoming ID.
 
 ## Bundled capabilities
 
+These examples show how the bundled prompts identify their work and outputs.
+Every prompt can be invoked directly, including those outside this table.
+
 | Capability ID | Trigger | Produces |
 |---------------|---------|----------|
 | `goal-refinement` | `:goal` | `goal-contract` |
@@ -69,8 +72,7 @@ template conservatively clears the incoming ID.
 | `reality-min` | `:reality-min` | `evidence-report` |
 
 `:verify` accepts a `verification-report` as well as implemented work and
-handoffs, so re-verifying after `:feedback` is a direct edge. The other
-bundled notes carry no capability metadata and stay directly invocable.
+handoffs, so re-verifying after `:feedback` is a direct edge.
 
 Generic audits, clarification, and unblocking report directly in the console or
 chat. They create review files or HTML exports only when requested. `:unblock`
@@ -95,13 +97,19 @@ never route the user to another trigger — at runtime the catalog derives
 neighboring capabilities from the manifests and shows them in `:coms`, and
 nothing is ever written back into template files.
 
+This example connects two capabilities from the research workflow. Use a
+unique ID and filename for any workflow you add to the live store.
+
 ```json
 {
   "workflow_schema": 1,
-  "id": "evidence-research-cycle",
-  "name": "Evidence Research, Challenge, and Presentation",
+  "id": "research-review-example",
+  "name": "Research and review",
   "entry_points": ["research-report", "gap-review"],
-  "nodes": [{"capability": "research-report", "role": "evidence"}],
+  "nodes": [
+    {"capability": "research-report", "role": "evidence"},
+    {"capability": "gap-review", "role": "challenge"}
+  ],
   "edges": [
     {
       "source": "research-report",
@@ -120,7 +128,7 @@ references, edges with missing endpoints, entry points that are not nodes,
 unknown schema versions, and any manifest that declares current-step state or
 claims to execute actions.
 
-Two workflows ship bundled:
+### Bundled workflows
 
 - **`evidence-research-cycle`** — research (`:research`), independent
   challenge (`:gaps`), visualization (`:visual`), interactive HTML
@@ -137,14 +145,20 @@ Two workflows ship bundled:
   have its checklist audited before the build
   (`feature-handoff → human-litmus`) as well as feed verification and
   adversarial review after a separate implementation run.
+- **`fresh-model-verification`** — use `:litmus` to prepare a brief and
+  outcome checks for a fresh model. Add a note from `:context` when the
+  receiving model needs more project evidence.
+- **`session-continuity`** — resume work with `:continue` or resolve blockers
+  and carry the work forward with `:unblock`. Use `:context` to bring the
+  relevant state into a new conversation when needed.
 
-User manifests can be added under the live template store's
-`_meta/workflows/` directory. That directory is local-only (`_meta/` is
-gitignored by remote template sync).
+The live template store's `_meta/workflows/` directory holds bundled and
+user manifests. Sync brings in shared workflow definitions. The separate
+legacy template remote ignores `_meta/`.
 
 ### Diagrams
 
-Both bundled workflows render as interactive diagrams inside espansr:
+You can explore each bundled workflow as an interactive diagram in espansr.
 
 - **`:coms` → Processes view** — the graph is drawn on the popup. Click a
   node to see its trigger, what it accepts and produces, its use/avoid
@@ -204,9 +218,11 @@ optional diagrams in a separate view with command filters disabled. **Ctrl+F**
 focuses search; Enter in search selects the first result for inspection; Esc
 closes the reference.
 
-Ranking is local and deterministic — capability metadata, artifact
-compatibility, workflow proximity, favorites, and recency. No model, no
-network. Identical inputs always produce identical rankings. Selecting a
+Within the active filters, a literal trigger comes first, followed by
+case-insensitive matches. This also works for custom triggers. Other results
+are ranked by capability metadata, artifact compatibility, workflow proximity,
+favorites, and recency. Ranking runs locally without a model or network call.
+Identical inputs always produce identical rankings. Selecting a
 recommendation or a workflow edge only changes what is displayed or copies
 text; it never runs a prompt, shell command, installer, sync, or network
 action.
