@@ -4,6 +4,10 @@
 
 `espansr` is a local-first GUI and CLI manager for [Espanso](https://espanso.org/) text expansion templates. It stores editable templates as JSON, validates them, and publishes the Espanso YAML files it manages.
 
+With Espanso running, type `:coms` and search for “edit my email” to find the `:revise` prompt. Next time, type `:revise` above your draft to expand it directly.
+
+![Searching for “edit my email” in espansr, selecting :revise, and using Copy prompt to paste the full instructions above a draft email.](docs/assets/espansr-demo.gif)
+
 This project installs from this repository with the OS-specific scripts below. A PyPI or pipx install path is not documented because this repository currently provides script-based source installs.
 
 ## Before You Install
