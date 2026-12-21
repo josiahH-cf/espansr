@@ -168,12 +168,21 @@ def test_restart_wsl2_uses_noprofile_and_verifies_status():
     assert calls[1] == espanso._WSL_STATUS_ARGV
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="Run the WSL host command on Windows")
-def test_wsl_status_prefers_sibling_daemon_and_preserves_launcher_exit(tmp_path, monkeypatch):
-    """Exercise the real PowerShell command without starting or stopping a service."""
-    install = tmp_path / "Custom Espanso [test]"
+@pytest.fixture
+def host_install(tmp_path, monkeypatch):
+    """Keep service commands from falling through to a real installation on PATH."""
+    install = tmp_path / "Owner's Espanso [test]"
     install.mkdir()
-    monkeypatch.setenv("PATH", str(install) + os.pathsep + os.environ["PATH"])
+    powershell_dir = Path(shutil.which("powershell.exe")).parent
+    monkeypatch.setenv("PATH", os.pathsep.join([str(install), str(powershell_dir)]))
+    monkeypatch.setenv("PATHEXT", ".EXE;.CMD")
+    return install
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Run the WSL host command on Windows")
+def test_wsl_status_prefers_sibling_daemon_and_preserves_launcher_exit(host_install):
+    """Exercise the real PowerShell command without starting or stopping a service."""
+    install = host_install
     (install / "espanso.cmd").write_text("@echo launcher %1\n@exit /b 7\n", encoding="ascii")
 
     # A standalone launcher is still usable, and its failure must reach the caller.
@@ -200,13 +209,11 @@ def test_wsl_status_requires_positive_output_and_success(output, code):
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Run the WSL host command on Windows")
 @pytest.mark.parametrize("result, expected", [("0", 0), ("5", 5), ("$null", 1)])
-def test_wsl_launch_passes_a_quoted_command_and_checks_wmi(tmp_path, monkeypatch, result, expected):
+def test_wsl_launch_passes_a_quoted_command_and_checks_wmi(host_install, result, expected):
     """Use a disposable batch launcher and intercept WMI before it creates a process."""
-    install = tmp_path / "Owner's Espanso"
-    install.mkdir()
+    install = host_install
     launcher = install / "espanso.cmd"
     launcher.write_text('@echo %*>"%~dp0called.txt"\n', encoding="ascii")
-    monkeypatch.setenv("PATH", str(install) + os.pathsep + os.environ["PATH"])
     intercept = (
         "function Invoke-CimMethod { param($ClassName, $MethodName, $Arguments, $ErrorAction) "
         "Write-Host $Arguments.CommandLine; "
