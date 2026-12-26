@@ -740,6 +740,11 @@ recovery. It checks the qualified catalog digest, the actual effects of due
 jobs, and separate broker receipts for Dot, Codex and eligible interactive
 Claude Code sessions. A full check retains the two separate Claude canaries.
 
+Passive checks read cached probes only. The two manual Claude checks do
+not authorize a judge turn. A repeated Windows trigger and an actual
+restart have separate evidence. The report distinguishes delivery from
+research quality and shows optional Telegram issues outside OA's verdict.
+
 After a reported restart, the check starts on Windows before touching WSL.
 It compares two paired host/guest capacity samples, tracks the first due
 occurrence and verified effect for each scheduled owner, and keeps tunnel,

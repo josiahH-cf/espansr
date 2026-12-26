@@ -389,3 +389,28 @@ def test_stability_report_distinguishes_missing_proof_from_a_confirmed_failure(n
         "Missing proof stays Unverified",
     ):
         assert case in prompt
+
+
+@pytest.mark.parametrize("file", ["oa_stability_check.json", "dot_stability.json"])
+def test_stability_separates_optional_failures_and_model_probes(file):
+    text = json.loads((ROOT / "templates" / file).read_text(encoding="utf-8"))["content"]
+    probes = next(line for line in text.splitlines() if "oa_read_probes" in line)
+    assert "freshness: cached" in probes
+    assert "connection:judge" in probes
+    assert "separate authorization" in probes
+    assert "Manual only" in probes
+    assert probes.index("Manual only") < probes.index("freshness: due")
+    assert "Use `force` once for missing" not in probes
+    for requirement in (
+        "zero submissions",
+        "IgnoreNew",
+        "current boot and invocation",
+        "at least 15 minutes apart",
+        "optional Telegram row",
+        "cannot lower the OA verdict",
+        "report day and digest",
+        "original occurrence",
+        "Do not replay",
+        "current work blocked by a Stop",
+    ):
+        assert requirement in text
