@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Keep model probes out of passive OA checks. Separate Windows trigger
+  results from recovery, research quality from delivery, and optional
+  Telegram failures from OA stability in both shortcuts.
+
 - Both OA stability shortcuts now distinguish skipped work from a missed
   contact, check the actual worker and result, and show gaps in client,
   context and recovery evidence.
