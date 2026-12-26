@@ -314,3 +314,78 @@ def test_conflicting_owner_and_client_evidence_stays_separate(note):
         "Return one Markdown table",
     ):
         assert requirement in content
+
+
+@pytest.mark.parametrize("trigger", sorted(TRIGGERS))
+def test_stability_expansion_keeps_work_contact_and_delivery_independent(trigger, note):
+    """Load each shortcut afresh, including its actual text-only Espanso match."""
+    manager = TemplateManager(templates_dir=ROOT / "templates")
+    (template,) = (t for t in manager.iter_with_triggers() if t.trigger == trigger)
+    (match,) = yaml.safe_load(espanso.render_matches([template]))["matches"]
+    assert match == {"trigger": trigger, "replace": note["content"]}
+    prompt = match["replace"]
+    modes = prompt.split("## When to run each check\n\n")[1].split("\n\n## ", 1)[0]
+    assert "refuse any request to start a turn" in modes
+    assert "zero submissions" in modes
+    assert "one operation ID per canary" in prompt
+    assert "never send a replacement" in prompt
+
+    rows = {
+        cells[1].strip(): cells[2].strip()
+        for line in prompt.splitlines()
+        if line.startswith("| ") and len(cells := line.split("|")) == 4
+    }
+    for row, required in (
+        (
+            "Nightly work and health",
+            (
+                "oa_nightly_work",
+                "mode: status",
+                "work date",
+                "time zone",
+                "last and next expected",
+                "missed contact",
+                "missed start",
+                "skip expires",
+                "off until",
+                "durable Stop",
+            ),
+        ),
+        (
+            "Nightly result",
+            (
+                "latest actual round",
+                "latest authorized occurrence",
+                "loaded bridge",
+                "held, unknown and unstarted",
+                "requested, resolved and observed",
+            ),
+        ),
+        (
+            "Client tools",
+            ("schema", "version", "unsupported", "stale grant", "unavailable client"),
+        ),
+        (
+            "Context and corrections",
+            ("freshness", "exact expansion", "correction", "recipient", "source revision"),
+        ),
+        (
+            "Pressure and recovery",
+            ("scheduling", "memory", "cost", "restore", "first post-restart effect"),
+        ),
+    ):
+        for fact in required:
+            assert fact in rows[row], (row, fact)
+
+
+def test_stability_report_distinguishes_missing_proof_from_a_confirmed_failure(note):
+    prompt = note["content"]
+    for case in (
+        "A confirmed missed contact is Failed",
+        "An intentional skip can pass",
+        "A stale grant blocks the affected call",
+        "An unavailable client is Blocked",
+        "A confirmed failed restore is Failed",
+        "Missing proof stays Unverified",
+    ):
+        assert case in prompt

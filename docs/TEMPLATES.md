@@ -745,6 +745,12 @@ It compares two paired host/guest capacity samples, tracks the first due
 occurrence and verified effect for each scheduled owner, and keeps tunnel,
 client, source, and catalog-owner evidence separate even when bytes match.
 
+The report separates nightly work from the health contact. It shows the
+work date, when a skip ends and whether the expected worker actually ran.
+It checks the route and result against the authorized occurrence, traces a
+source correction to its recipient and records gaps in client access or
+restore evidence. A passive check starts no turns and changes no dates.
+
 ## Creating Templates
 
 Create templates with the GUI **New** and **Save** actions, by importing a JSON
