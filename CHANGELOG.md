@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Both OA stability shortcuts now distinguish skipped work from a missed
+  contact, check the actual worker and result, and show gaps in client,
+  context and recovery evidence.
+
 - The README now shows how to find `:revise` in `:coms` and paste the
   full prompt above a draft email.
 
