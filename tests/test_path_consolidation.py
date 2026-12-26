@@ -158,7 +158,7 @@ def test_get_candidate_paths_wsl2_includes_windows(tmp_path):
         patch("espansr.core.platform.get_platform", return_value="wsl2"),
         patch(
             "espansr.core.platform.get_windows_profile_dir",
-            return_value=Path("/mnt/c/Users/TestUser"),
+            return_value=tmp_path / Path("mnt/c/Users/TestUser"),
         ),
         patch("pathlib.Path.home", return_value=tmp_path),
     ):
@@ -167,9 +167,9 @@ def test_get_candidate_paths_wsl2_includes_windows(tmp_path):
         paths = _get_candidate_paths()
 
     # Should include WSL2 Windows-side paths
-    assert Path("/mnt/c/Users/TestUser/.config/espanso") in paths
-    assert Path("/mnt/c/Users/TestUser/.espanso") in paths
-    assert Path("/mnt/c/Users/TestUser/AppData/Roaming/espanso") in paths
+    assert tmp_path / Path("mnt/c/Users/TestUser/.config/espanso") in paths
+    assert tmp_path / Path("mnt/c/Users/TestUser/.espanso") in paths
+    assert tmp_path / Path("mnt/c/Users/TestUser/AppData/Roaming/espanso") in paths
     # Should also include Linux-side paths
     assert tmp_path / ".config" / "espanso" in paths
 
@@ -180,7 +180,7 @@ def test_clean_stale_never_touches_other_windows_users(tmp_path):
         patch("espansr.core.platform.get_platform", return_value="wsl2"),
         patch(
             "espansr.core.platform.get_windows_profile_dir",
-            return_value=Path("/mnt/c/Users/Alice"),
+            return_value=tmp_path / Path("mnt/c/Users/Alice"),
         ),
         patch("pathlib.Path.home", return_value=tmp_path),
     ):
@@ -189,7 +189,7 @@ def test_clean_stale_never_touches_other_windows_users(tmp_path):
         paths = _get_candidate_paths()
 
     posix = [p.as_posix() for p in paths]
-    assert "/mnt/c/Users/Alice/AppData/Roaming/espanso" in posix
+    assert (tmp_path / "mnt/c/Users/Alice/AppData/Roaming/espanso").as_posix() in posix
     assert not any("/Bob/" in p or "/Carol/" in p for p in posix)
 
 
@@ -199,7 +199,7 @@ def test_wsl_candidate_order_prefers_windows_roaming_first(tmp_path):
         patch("espansr.core.platform.get_platform", return_value="wsl2"),
         patch(
             "espansr.core.platform.get_windows_profile_dir",
-            return_value=Path("/mnt/c/Users/Alice"),
+            return_value=tmp_path / Path("mnt/c/Users/Alice"),
         ),
         patch("pathlib.Path.home", return_value=tmp_path),
     ):
@@ -207,8 +207,8 @@ def test_wsl_candidate_order_prefers_windows_roaming_first(tmp_path):
 
         paths = _get_candidate_paths()
 
-    roaming = Path("/mnt/c/Users/Alice/AppData/Roaming/espanso")
-    dot_config = Path("/mnt/c/Users/Alice/.config/espanso")
+    roaming = tmp_path / Path("mnt/c/Users/Alice/AppData/Roaming/espanso")
+    dot_config = tmp_path / Path("mnt/c/Users/Alice/.config/espanso")
     assert paths.index(roaming) < paths.index(dot_config)
 
 
