@@ -111,7 +111,7 @@ def isolated_config_env(tmp_path):
 
 
 @pytest.fixture(autouse=True)
-def _isolate_match_discovery(tmp_path, monkeypatch):
+def _isolate_match_discovery(tmp_path):
     """Keep default discovery, including WSL's Windows profile, inside this test.
 
     A mock publication target does not redirect stale-file cleanup. Keep
@@ -125,7 +125,10 @@ def _isolate_match_discovery(tmp_path, monkeypatch):
     def local_candidates():
         return [p for p in discover() if (p / "match").resolve().is_relative_to(root)]
 
-    monkeypatch.setattr(espanso, "_get_candidate_paths", local_candidates)
+    # Leave each test’s own monkeypatch teardown order intact.
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(espanso, "_get_candidate_paths", local_candidates)
+        yield
 
 
 @pytest.fixture(autouse=True)
