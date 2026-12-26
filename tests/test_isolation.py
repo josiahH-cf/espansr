@@ -169,3 +169,26 @@ def test_template_manager_creates_versions_dir_only_on_write(tmp_path):
     assert manager.create_version(template, note="first") is not None
     assert (store / "_versions" / "lazy" / "v1.json").exists()
     assert [v.version for v in manager.list_versions(template)] == [1]
+
+
+def test_match_cleanup_cannot_reach_another_profile(tmp_path, monkeypatch, tmp_path_factory):
+    """A redirected config can coexist with a real profile discovered via WSL."""
+    from types import SimpleNamespace
+
+    from espansr.integrations import espanso
+
+    outside = tmp_path_factory.mktemp("other-profile")
+    canonical = tmp_path / "fixture"
+    stale = tmp_path / "stale"
+    for directory in (outside, canonical, stale):
+        (directory / "match").mkdir(parents=True)
+        (directory / "match/espansr.yml").write_bytes(b"untouched")
+    discovery = SimpleNamespace(espanso_candidate_dirs=[outside, canonical, stale])
+    monkeypatch.setattr(espanso, "get_platform_config", lambda: discovery)
+    monkeypatch.setattr(espanso, "get_espanso_config_dir", lambda: canonical)
+
+    espanso.clean_stale_espanso_files()
+
+    assert (outside / "match/espansr.yml").read_bytes() == b"untouched"
+    assert (canonical / "match/espansr.yml").read_bytes() == b"untouched"
+    assert not (stale / "match/espansr.yml").exists()

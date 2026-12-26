@@ -111,6 +111,24 @@ def isolated_config_env(tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def _isolate_match_discovery(tmp_path, monkeypatch):
+    """Keep default discovery, including WSL's Windows profile, inside this test.
+
+    A mock publication target does not redirect stale-file cleanup. Keep
+    explicit fixture candidates available for the platform and cleanup tests.
+    """
+    from espansr.integrations import espanso
+
+    discover = espanso._get_candidate_paths
+    root = tmp_path.resolve()
+
+    def local_candidates():
+        return [p for p in discover() if (p / "match").resolve().is_relative_to(root)]
+
+    monkeypatch.setattr(espanso, "_get_candidate_paths", local_candidates)
+
+
+@pytest.fixture(autouse=True)
 def _mock_restart_espanso():
     """Prevent tests from invoking the real Espanso daemon.
 
