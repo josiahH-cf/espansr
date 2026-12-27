@@ -129,3 +129,40 @@ def test_both_reviews_recover_effects_without_repeating_them(planning_prompt):
     assert "separate confirmation of the morning position" in planning_prompt
     assert "Only an explicit Resume lifts a Stop" in planning_prompt
     assert "Next Right Action and project link lines" in planning_prompt
+
+
+def test_night_reads_the_queue_separately_from_saving_a_morning_position():
+    prompt = _content("dot_night")
+    queue = prompt.split("## Review overnight work", 1)[1].split("\n## ", 1)[0]
+    payloads = [json.loads(raw) for raw in re.findall(r"`(\{.*?\})`", queue)]
+    assert payloads == [
+        {"schedule": "oa-nightly", "mode": "status"},
+        {"schedule": "oa-nightly", "mode": "review"},
+    ]
+    assert queue.index("oa_nightly_work") < queue.index("`mode: choose`")
+    assert "Only OA's service clock starts nightly work" in queue
+    assert "automatic queue" in queue and "ai-candidate" in queue
+    assert "Only an explicit override" in queue
+    assert "replaces the entire dated order" in queue
+    assert "original operation ID and identical payload" in queue
+    assert "new operation ID" in queue
+    assert "do not carry a stale choice" in queue
+    assert "tonight_only" in queue and "time or capacity" in queue
+    for key in ("night", "expected_version", "choice_version", "view_id", "items", "preferences"):
+        assert f"`{key}`" in queue
+
+
+def test_morning_reconciles_observed_outcomes_without_starting_or_repeating_work():
+    prompt = _content("dot_morning")
+    proof = prompt.split("## Account for overnight work", 1)[1].split("\n## ", 1)[0]
+    assert prompt.index(proof) < prompt.index("## Start and follow suitable work")
+    assert "`night_work`" in proof and "oa_nightly_work" in proof
+    assert "counts only" in proof
+    assert "original Run" in proof
+    assert "never repeat" in proof
+    assert "verified installation" in proof
+    assert "draft" in proof and "publication" in proof and "report" in proof
+    assert "carryover" in proof and "Stop" in proof
+    assert "personal benefit" in proof
+    assert "health contact" in proof
+    assert "requested, assigned and observed" in proof

@@ -700,6 +700,17 @@ preparation and eligible work. Both prompts retain freshness, omissions, real
 deadlines, recurring-task meaning, read-only calendars and original work
 identities. Neither prompt adds a schedule or permissions.
 
+In the evening, ask what will run overnight. Dot checks OA's saved order,
+automatic eligibility, proposed finishes and holds. A request to change the
+order replaces the dated list, so name everything you want to keep. Say
+"tonight only" to exclude carryover. Dot reads back the result. Only OA's
+clock starts work. The morning position is independent of that queue.
+
+The morning recap leads with verified results, gives the reason for any
+unfinished work and identifies the next decision. A missed health contact
+and a missed work window have independent evidence. A view with counts
+alone keeps the details private.
+
 Both reviews leave tasks labeled `na-ai` unchanged and suggest any edit in
 one line. Length limits govern new wording. Existing text stays intact unless
 you direct a change.
