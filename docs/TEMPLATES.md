@@ -142,20 +142,15 @@ objection, explains what survives, and offers one opening for the next round.
 A fresh second opinion requires an explicit request and starts with a neutral
 brief. The independent response comes back separately for discussion.
 
-Use `:show-me` when the goal is to make material substantially easier to
-understand and present it well. It is audience-aware and reaches for meaningful
-emoji, visual hierarchy, tables, charts, analogies, examples, and walkthroughs,
-expanding the presentation to fit the material with no imposed length limit, and
-it shows the result inline in the console or chat by default (HTML or another
-export only on explicit request). It differs from `:explain`, which distills
-ordinary material to one page and walks through spec packs in practice, and from
-`:reality-min`, which briefly summarizes what happened, what is true, or what
-would happen. `:show-me` scales the presentation to the material. Explanations
-alone never trigger project cleanup, approval gates, or task execution.
+Use `:show-me` to format supplied material or the output of a separately
+authorized task. It improves headings, spacing, emphasis and visuals while
+preserving the full content, including caveats, citations, numbers and commands.
+It asks for missing material and adds no research or explanation. The result
+appears inline in Markdown unless you explicitly request another format or export.
 
 Use `:dictation-to-pdf` to turn rough dictation, notes, and references into a
 finished PDF with checked pages, links, and assets. Reach for `:show-me` for
-an inline explanation, `:visual` for a standalone visual, or `:html-help-doc`
+inline formatting, `:visual` for a standalone visual, or `:html-help-doc`
 for a self-contained HTML document. Research and findings get a navigable
 reference with sources beside claims. Procedures get a runbook with results,
 evidence and copy-back controls. Mixed documents track only the procedure.

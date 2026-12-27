@@ -282,7 +282,7 @@ PROMPT_SECTIONS: Tuple[HelpSection, ...] = (
         (
             (":q&a", "start evidence-bound Q&A on the current context"),
             (":explain", "explain context in one page or walk through a spec pack in practice"),
-            (":show-me", "make material easy to understand with visuals, tables, and analogies"),
+            (":show-me", "format existing material without adding or removing substance"),
             (":dictation-to-pdf", "turn rough dictation into a polished, checked PDF"),
             (
                 ":annotate",

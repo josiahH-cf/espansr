@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- `:show-me` now formats supplied material or separately authorized output
+  without adding explanations or retrieving sources. It asks for missing input
+  and keeps inline Markdown as the default.
+
 - Keep model probes out of passive OA checks. Separate Windows trigger
   results from recovery, research quality from delivery, and optional
   Telegram failures from OA stability in both shortcuts.
