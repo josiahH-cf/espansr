@@ -237,11 +237,11 @@ PROMPT_SECTIONS: Tuple[HelpSection, ...] = (
         (
             (
                 ":dot-morning",
-                "resume one Project and task at a time, or review the day on request",
+                "check overnight results and resume a Project, or ask for a day rundown",
             ),
             (
                 ":dot-night",
-                "prepare tomorrow, reconcile tasks, and leave a recoverable morning handoff",
+                "prepare tomorrow, review overnight work and save the morning handoff",
             ),
             (
                 ":finance-review",

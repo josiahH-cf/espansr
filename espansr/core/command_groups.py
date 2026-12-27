@@ -246,11 +246,11 @@ _CUES = {
     ),
     "dot-morning-review": (
         "Resume AI agents",
-        "Continue at the last confirmed Project and task, or ask for the day's rundown.",
+        "Check overnight results and resume at the last confirmed Project and task.",
     ),
     "dot-night-review": (
         "Prepare tomorrow",
-        "Tomorrow needs preparation and appropriate task rescheduling through existing Dot owners.",
+        "Review the overnight queue, reschedule flexible tasks and prepare tomorrow.",
     ),
     "skeptical-debate": (
         "Stress-test a claim",
