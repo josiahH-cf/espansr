@@ -236,6 +236,10 @@ PROMPT_SECTIONS: Tuple[HelpSection, ...] = (
         24,
         (
             (
+                ":dot-check-in",
+                "check active work, act on feedback or close the day in one chat",
+            ),
+            (
                 ":dot-morning",
                 "check overnight results and resume a Project, or ask for a day rundown",
             ),

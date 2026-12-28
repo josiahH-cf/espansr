@@ -29,6 +29,7 @@ NOTES = (
         "repository-reconciliation",
         {"check-work", "tools-setup"},
     ),
+    ("dot_check_in", ":dot-check-in", "dot-check-in-review", {"personal-programs"}),
     ("dot_morning", ":dot-morning", "dot-morning-review", {"personal-programs"}),
     ("dot_night", ":dot-night", "dot-night-review", {"personal-programs"}),
     ("riff", ":riff", "idea-riff", {"clarify-specs"}),
@@ -83,6 +84,43 @@ def test_complete_prompt_reaches_all_discovery_surfaces(
 def assert_instructions(stem, *phrases):
     content = load(stem)["content"]
     assert [phrase for phrase in phrases if phrase not in content] == []
+
+
+def test_dot_check_in_opens_only_the_menu_and_binds_dictation_to_this_chat():
+    data = load("dot_check_in")
+    prompt = Template.from_dict(data).render({})
+    menu = (
+        "Do you want to:\n\n"
+        "1. Check the status of the things running currently?\n"
+        "2. Give me feedback to plan and build?\n"
+        "3. Close out the day and prepare for tomorrow?"
+    )
+    assert prompt.count(menu) == 1
+    opening, remainder = prompt.split(menu)
+    assert all(phrase in opening for phrase in ("check-in", "check in", "checkin"))
+    assert "only this menu" in opening and "no tools" in opening
+    assert "private check-in" in opening
+    assert "same chat" in remainder
+    assert "one breath" in remainder and "corrections" in remainder
+    assert "another numbered list" in remainder
+
+
+def test_dot_check_in_keeps_work_with_the_selected_owner_and_finish():
+    text = load("dot_check_in")["content"]
+    _, status, feedback, closing = re.split(r"^## [123] ", text, flags=re.MULTILINE)
+    assert "read-only" in status and "original" in status
+    assert "plan only" in feedback and "build" in feedback
+    assert "oa_launch_managed_local" in feedback and "oa_launch_status" in feedback
+    assert "delivery_finish=publish" in feedback
+    assert "oa_day_review" in feedback and "delivery_finish=install" in feedback
+    assert "repository_resource_id" in feedback and "route_id" in feedback
+    assert "installed" in feedback and "operation ID" in feedback
+    assert "Stop" in feedback and "uncertain" in feedback
+    assert "“3”" in closing and "review only" in closing
+    assert "oa_read_capabilities" in closing
+    assert '"selected":"template:dot_night"' in closing
+    assert "oa_nightly_work" in closing and "saved order" in closing
+    assert "Only OA" in closing and "morning position" in closing
 
 
 def test_falsify_scopes_pushback_to_the_case_and_preserves_sound_arguments():

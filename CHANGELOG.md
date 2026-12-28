@@ -106,6 +106,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `:dot-check-in` offers three paths in one chat. Check active work,
+  turn feedback into a plan or requested build, or prepare for tomorrow.
+
 - `:alfred-code-sync` synchronizes Alfred, checks workstation and tool
   readiness, and recommends next actions based on verified progress.
 
