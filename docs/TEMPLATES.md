@@ -41,7 +41,7 @@ quick help (`espansr.core.discovery`), so the surfaces cannot drift; run
 <!-- BEGIN generated note list: run `python scripts/sync_discovery.py --apply` after changing templates -->
 - Agent feature prompts: `:project-init-llm`, `:feature`, `:clarify-features`, `:cb-transcript-feature`
 - Project and maintenance prompts: `:goal`, `:clarity`, `:troubleshoot`, `:failure-replay`, `:fix-this`, `:bring-back-feature`, `:dense-plan`, `:one-shot`, `:agent-orchestrator`, `:continue`, `:unblock`, `:verify`, `:simplest-thing`, `:oa-stability-check`, `:dot-stability`, `:core-behaviors`, `:adversary-review`, `:litmus`, `:canary-runner`, `:feedback`, `:docs-qa`, `:work-merge`, `:repo-reconcile`, `:alfred-code-sync`, `:prune`, `:dedupe`, `:test-speed`, `:friction`, `:journey`, `:user-journey`
-- Personal program prompts: `:dot-morning`, `:dot-night`, `:finance-review`, `:project-personal-growth`, `:project-systems`, `:project-decision-helper`
+- Personal program prompts: `:dot-check-in`, `:dot-morning`, `:dot-night`, `:finance-review`, `:project-personal-growth`, `:project-systems`, `:project-decision-helper`
 - Git helpers: `:git-yolo-sh`, `:git-rebase-sh`, `:git-branch-sh`, `:git-yolo-ps`, `:git-rebase-ps`, `:git-branch-ps`
 - Explanation, research, and analysis prompts: `:q&a`, `:explain`, `:show-me`, `:dictation-to-pdf`, `:annotate`, `:tldr`, `:riff`, `:visual`, `:sample`, `:reality-max`, `:reality-min`, `:gaps`, `:falsify`, `:meta`, `:right-tool`, `:stabilize`, `:context`, `:template-builder`, `:reverse-engineer`, `:sanitize`, `:research`, `:shopping`, `:article-dive`, `:audit`, `:html-help-doc`, `:playbook`, `:ui-ux-audit`, `:cb-agenda`, `:cb-sync`
 - Source and capture prompts: `:telegram`, `:meeting-actions`
@@ -677,6 +677,18 @@ choice. `:project-personal-growth` mirrors the guide in the Vault. Record
 clear progress on existing steps or milestones directly. Get confirmation
 before changing the plan, milestones, sequence or specifications. Keep the
 separate confirmation rules for litmus answers and completion.
+
+## Dot Check-in
+
+Type `:dot-check-in` in Dot for a three-way menu. With the matching Dot
+instruction loaded you can also say “check-in”. Reply in the same chat by
+number or in your own words, including the change and how far it should go.
+Try “One, then two. Check my builds and plan a fix for the missing links.”
+For implementation say “Build the fix and publish it.” Status is read-only.
+“Three” reviews the day and tomorrow before any requested changes. The
+existing evening workflow handles an explicit overnight selection. A private
+check-in stays separate. Espansr expands the prompt. Dot needs access to the
+appropriate tools for live reads and actions.
 
 ## Dot Morning and Night
 

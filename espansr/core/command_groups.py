@@ -170,6 +170,7 @@ COMMAND_GROUPS = (
             "project_personal_growth",
             "project_systems",
             "project_decision_helper",
+            "dot-check-in-review",
             "dot-morning-review",
             "dot-night-review",
         ),
@@ -243,6 +244,10 @@ _CUES = {
     "alfred_code_sync": (
         "Sync Alfred",
         "You want to check Alfred's code and tools before choosing your next task.",
+    ),
+    "dot-check-in-review": (
+        "Check in with Dot",
+        "Ask what's running, turn feedback into a plan or fix, or prepare tomorrow.",
     ),
     "dot-morning-review": (
         "Resume AI agents",
