@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- `:tddh` now asks the model to flag important omissions and add useful context
+  or direction when a request leaves details open.
+
 - `:dot-night` reviews OA's automatic work and reads back explicit queue
   changes. `:dot-morning` leads with verified overnight results and
   unresolved work before resuming the confirmed task.
