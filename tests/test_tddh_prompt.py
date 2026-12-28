@@ -11,6 +11,8 @@ import re
 import shutil
 from pathlib import Path
 
+import yaml
+
 from espansr.core.command_catalog import build_command_catalog
 from espansr.core.config import Config
 from espansr.core.discovery import (
@@ -26,6 +28,7 @@ from espansr.core.templates import (
     apply_bundled_template_report,
     build_bundled_template_report,
 )
+from espansr.integrations.espanso import render_matches
 from espansr.integrations.validate import validate_template
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -70,6 +73,26 @@ def test_tddh_metadata_matches_spec():
 def test_tddh_content_ends_with_optional_instructions_marker():
     """The prompt ends exactly with the optional-instructions marker."""
     assert _content().endswith(INLINE_MARKER)
+
+
+def test_tddh_expansion_flags_gaps_before_optional_instructions():
+    data = _load()
+    template = Template.from_dict(data, TDDH_PATH)
+    (match,) = yaml.safe_load(render_matches([template]))["matches"]
+    assert match == {"trigger": ":tddh", "replace": data["content"]}
+
+    prompt = match["replace"]
+    bullet = (
+        "- Flag anything important I may have overlooked, and add useful context or direction "
+        "where the request is underspecified."
+    )
+    assert prompt.count(bullet) == 1
+    assert prompt.endswith(
+        f"\n{bullet}\n"
+        "- Follow any additional instructions or output preferences below when they do not "
+        "conflict with the request, reliable evidence, or higher-priority instructions.\n\n"
+        f"{INLINE_MARKER}"
+    )
 
 
 def test_tddh_validates_through_product_path():

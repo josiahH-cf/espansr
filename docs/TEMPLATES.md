@@ -294,7 +294,9 @@ installer exit never counts as the user's outcome.
 Append `:tddh` to almost any request as a compact reliability instruction. It
 asks the model to reason carefully, stay grounded in the available evidence,
 keep facts separate from inferences and unknowns, state uncertainty plainly,
-and never invent information. Add optional response instructions below its final
+and never invent information. It also asks the model to flag important omissions
+and add useful context or direction when the request leaves details open.
+Add optional response instructions below its final
 `IGNORE IF BLANK` marker. It imposes no Markdown or other fixed response format.
 
 Use `:rec` to reply "Use your recommendation for the current item and continue
